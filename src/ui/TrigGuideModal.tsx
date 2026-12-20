@@ -1,0 +1,926 @@
+import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  Loader2,
+  Pause,
+  Play,
+  Square,
+  Volume2,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  ELEVENLABS_VOICES,
+  getSelectedVoiceId,
+  setSelectedVoiceId,
+  speakWithElevenLabs,
+  stopVoice,
+  type VoiceStatus,
+} from '../audio/elevenLabsVoice';
+import { GAME_LEVELS } from '../game/levels';
+import { useBridgeStore } from '../store/bridgeStore';
+import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
+import { useNavigationStore } from '../store/navigationStore';
+import { useProgressStore, type TrigConceptKey } from '../store/progressStore';
+import { useSimulationStore } from '../store/simulationStore';
+import { degToRad, suspensionCableTension } from '../utils/trigHelpers';
+import { KaTeXMath } from './KaTeXMath';
+
+type GuideTab = 'triangle' | 'circle' | 'forces' | 'cables' | 'quiz';
+
+const TABS: { id: GuideTab; label: string; levelId: string }[] = [
+  { id: 'triangle', label: 'P · B · H', levelId: 'level-1' },
+  { id: 'circle', label: 'Circle & Wave', levelId: 'level-1' },
+  { id: 'forces', label: 'Force Split', levelId: 'level-4' },
+  { id: 'cables', label: 'Cables', levelId: 'level-5' },
+  { id: 'quiz', label: 'Quick Quiz', levelId: 'level-9' },
+];
+
+const EXACT_RATIOS: Record<number, { sin: string; cos: string; tan: string }> = {
+  30: { sin: '\\tfrac{1}{2}', cos: '\\tfrac{\\sqrt{3}}{2}', tan: '\\tfrac{1}{\\sqrt{3}}' },
+  45: { sin: '\\tfrac{1}{\\sqrt{2}}', cos: '\\tfrac{1}{\\sqrt{2}}', tan: '1' },
+  60: { sin: '\\tfrac{\\sqrt{3}}{2}', cos: '\\tfrac{1}{2}', tan: '\\sqrt{3}' },
+};
+
+interface QuizItem {
+  id: string;
+  concept: TrigConceptKey;
+  question: string;
+  latex: string;
+  choices: string[];
+  correctIdx: number;
+  explanationSpoken: string;
+  explanationLatex: string;
+}
+
+const QUIZ_ITEMS: QuizItem[] = [
+  {
+    id: 'q1',
+    concept: 'sin',
+    question: 'A bridge rafter has length H = 10 m and leans at 30°. What is its height P?',
+    latex: 'P = 10 \\times \\sin(30^\\circ)',
+    choices: ['5 m', '8.66 m', '10 m'],
+    correctIdx: 0,
+    explanationSpoken:
+      'Since sine of 30 degrees is exactly one half, multiplying 10 meters by 0.5 gives a height P of 5 meters!',
+    explanationLatex: 'P = 10 \\times \\tfrac{1}{2} = 5\\text{ m}',
+  },
+  {
+    id: 'q2',
+    concept: 'tan',
+    question: 'If a bridge peak has Base B = 6 m and angle 45°, what is its height P?',
+    latex: 'P = 6 \\times \\tan(45^\\circ)',
+    choices: ['3 m', '6 m', '12 m'],
+    correctIdx: 1,
+    explanationSpoken:
+      'Tangent of 45 degrees equals 1! Because tan theta is P divided by B, P equals B, which is 6 meters.',
+    explanationLatex: '\\tan 45^\\circ = 1 \\Rightarrow P = B = 6\\text{ m}',
+  },
+  {
+    id: 'q3',
+    concept: 'cos',
+    question: 'A 12 m steel beam stands at 60° from the road. How much horizontal Base B does it span?',
+    latex: 'B = 12 \\times \\cos(60^\\circ)',
+    choices: ['6 m', '10.4 m', '12 m'],
+    correctIdx: 0,
+    explanationSpoken:
+      'Cosine of 60 degrees is one half! So the horizontal base reach B is 12 times 0.5, which is 6 meters.',
+    explanationLatex: 'B = 12 \\times \\tfrac{1}{2} = 6\\text{ m}',
+  },
+  {
+    id: 'q4',
+    concept: 'forces',
+    question: 'Which bridge angle makes vertical lifting force F·sin θ strongest?',
+    latex: 'F_y = F\\sin\\theta',
+    choices: ['15° (Flat)', '30° (Low)', '60° (Steep)'],
+    correctIdx: 2,
+    explanationSpoken:
+      'Sine grows larger as the angle climbs toward 90 degrees! So 60 degrees lifts much more vertical weight without overloading the beam.',
+    explanationLatex: '\\sin 60^\\circ \\approx 0.87 > \\sin 30^\\circ = 0.50',
+  },
+  {
+    id: 'q5',
+    concept: 'radians',
+    question: 'In Class 11–12 radian mode, what angle in degrees equals π / 2 radians?',
+    latex: '\\theta = \\frac{\\pi}{2}\\text{ rad}',
+    choices: ['45°', '90°', '180°'],
+    correctIdx: 1,
+    explanationSpoken:
+      'Remember pi radians equals 180 degrees. Half of pi, or pi over 2, is 90 degrees—right at the center peak of a sine arch!',
+    explanationLatex: '\\frac{\\pi}{2} \\times \\frac{180^\\circ}{\\pi} = 90^\\circ',
+  },
+];
+
+export function TrigGuideModal() {
+  const activeView = useNavigationStore((s) => s.activeView);
+  const setActiveView = useNavigationStore((s) => s.setActiveView);
+
+  const startLevel = useBridgeStore((s) => s.startLevel);
+  const setWorldId = useGraphicsStore((s) => s.setWorldId);
+  const setPreviewGapWidth = useGraphicsStore((s) => s.setPreviewGapWidth);
+  const setPreviewRightOffsetY = useGraphicsStore((s) => s.setPreviewRightOffsetY);
+  const setCameraMode = useGraphicsStore((s) => s.setCameraMode);
+  const setVehicleType = useSimulationStore((s) => s.setVehicleType);
+
+  const conceptMastery = useProgressStore((s) => s.conceptMastery);
+  const recordConceptPractice = useProgressStore((s) => s.recordConceptPractice);
+
+  const [tab, setTab] = useState<GuideTab>('triangle');
+  const [angleDeg, setAngleDeg] = useState(30);
+  const [beamLen, setBeamLen] = useState(10);
+
+  // Unit circle & wave explorer state
+  const [waveDeg, setWaveDeg] = useState(90);
+  const [wavePlaying, setWavePlaying] = useState(false);
+
+  // Quiz state
+  const [quizIdx, setQuizIdx] = useState(0);
+  const [chosenQuizOpt, setChosenQuizOpt] = useState<number | null>(null);
+
+  // ElevenLabs Voice state
+  const [voiceId, setVoiceIdState] = useState(() => getSelectedVoiceId());
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
+  const [voiceDetail, setVoiceDetail] = useState<string>('');
+  const [autoSpeak, setAutoSpeak] = useState(false);
+
+  // Stop voice if user closes Trig Lab
+  useEffect(() => {
+    if (activeView !== 'guide') {
+      stopVoice();
+      setVoiceStatus('idle');
+      setWavePlaying(false);
+    }
+  }, [activeView]);
+
+  // Animate Unit Circle -> Sine Wave trace
+  useEffect(() => {
+    if (!wavePlaying || tab !== 'circle' || activeView !== 'guide') return;
+    const timer = window.setInterval(() => {
+      setWaveDeg((prev) => (prev >= 180 ? 0 : prev + 3));
+    }, 45);
+    return () => window.clearInterval(timer);
+  }, [wavePlaying, tab, activeView]);
+
+  const currentScript = useMemo(() => {
+    const rad = degToRad(angleDeg);
+    const perpP = (beamLen * Math.sin(rad)).toFixed(1);
+    const baseB = (beamLen * Math.cos(rad)).toFixed(1);
+
+    if (tab === 'triangle') {
+      return `Look at this ${angleDeg} degree right triangle with beam length ${beamLen} meters. Perpendicular height P equals H times sine ${angleDeg} degrees, which is ${perpP} meters. Base B equals H times cosine ${angleDeg} degrees, which is ${baseB} meters. Remember Pandit Badri Prasad, Har Har Bole: sine is P over H, cosine is B over H, and tangent is P over B!`;
+    }
+    if (tab === 'circle') {
+      const h = (Math.sin(degToRad(waveDeg)) * 4).toFixed(1);
+      return `Watch how the Unit Circle draws a sine arch bridge! At ${waveDeg} degrees around the circle, the vertical height on the bridge curve is ${h} meters. At 0 and 180 degrees the arch touches both cliffs, and at 90 degrees it reaches the top peak!`;
+    }
+    if (tab === 'forces') {
+      const fy = (100 * Math.sin(rad)).toFixed(0);
+      const fx = (100 * Math.cos(rad)).toFixed(0);
+      return `When a 100 kilonewton force pushes along a ${angleDeg} degree beam, trigonometry splits it into two parts: ${fy} kilonewtons lifting vertically with sine, and ${fx} kilonewtons pushing sideways with cosine. Avoid flat angles below 20 degrees or your beams can snap!`;
+    }
+    if (tab === 'cables') {
+      const tVal = suspensionCableTension(100, angleDeg).toFixed(1);
+      return `For cable-stayed bridges, cable tension equals weight divided by 2 times sine theta. At ${angleDeg} degrees, each cable holds ${tVal} kilonewtons. Taller pylons make the angle steeper and keep cable tension safe!`;
+    }
+    const q = QUIZ_ITEMS[quizIdx];
+    return chosenQuizOpt !== null ? q.explanationSpoken : q.question;
+  }, [tab, angleDeg, beamLen, waveDeg, quizIdx, chosenQuizOpt]);
+
+  useEffect(() => {
+    if (autoSpeak && activeView === 'guide') {
+      void speakWithElevenLabs(currentScript, voiceId, {
+        onStatusChange: (status, detail) => {
+          setVoiceStatus(status);
+          setVoiceDetail(detail ?? '');
+        },
+      });
+    }
+  }, [tab, autoSpeak, activeView]);
+
+  if (activeView !== 'guide') return null;
+
+  const rad = degToRad(angleDeg);
+  const baseB = beamLen * Math.cos(rad);
+  const perpP = beamLen * Math.sin(rad);
+  const cableT = suspensionCableTension(100, angleDeg);
+  const exact = EXACT_RATIOS[angleDeg];
+
+  const originX = 56;
+  const originY = 178;
+  const scalePx = 18;
+  const tipX = originX + baseB * scalePx;
+  const tipY = originY - perpP * scalePx;
+
+  const activeTabMeta = TABS.find((t) => t.id === tab)!;
+  const targetLevel =
+    GAME_LEVELS.find((l) => l.id === activeTabMeta.levelId) ?? GAME_LEVELS[1];
+
+  const handleSpeak = (textOverride?: string) => {
+    if (voiceStatus === 'speaking' || voiceStatus === 'loading' || voiceStatus === 'fallback') {
+      stopVoice();
+      setVoiceStatus('idle');
+      return;
+    }
+    void speakWithElevenLabs(textOverride ?? currentScript, voiceId, {
+      onStatusChange: (status, detail) => {
+        setVoiceStatus(status);
+        setVoiceDetail(detail ?? '');
+      },
+    });
+  };
+
+  const tryInLab = () => {
+    stopVoice();
+    setWorldId(targetLevel.worldId);
+    setPreviewGapWidth(targetLevel.gapWidth);
+    setPreviewRightOffsetY(targetLevel.rightOffsetY);
+    setVehicleType(targetLevel.vehicleType);
+    const spec = getActiveTerrainSpec(
+      targetLevel.gapWidth,
+      targetLevel.rightOffsetY,
+      targetLevel.worldId
+    );
+    startLevel(targetLevel, spec);
+    setCameraMode('side');
+    setActiveView('build');
+  };
+
+  const currentQuiz = QUIZ_ITEMS[quizIdx];
+
+  const answerQuiz = (optIdx: number) => {
+    if (chosenQuizOpt !== null) return;
+    setChosenQuizOpt(optIdx);
+    const isCorrect = optIdx === currentQuiz.correctIdx;
+    recordConceptPractice(currentQuiz.concept, isCorrect);
+    if (autoSpeak) {
+      handleSpeak(currentQuiz.explanationSpoken);
+    }
+  };
+
+  // Circle + Sine Wave coordinates
+  const circleCx = 72;
+  const circleCy = 108;
+  const circleR = 46;
+  const waveRad = degToRad(waveDeg);
+  const circlePx = circleCx + circleR * Math.cos(waveRad);
+  const circlePy = circleCy - circleR * Math.sin(waveRad);
+
+  const waveStartX = 148;
+  const waveWidth = 170;
+  const wavePointX = waveStartX + (waveDeg / 180) * waveWidth;
+  const wavePointY = circleCy - circleR * Math.sin(waveRad);
+
+  const sineWavePath = Array.from({ length: 37 })
+    .map((_, i) => {
+      const deg = i * 5;
+      const x = waveStartX + (deg / 180) * waveWidth;
+      const y = circleCy - circleR * Math.sin(degToRad(deg));
+      return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  const isBusyVoice =
+    voiceStatus === 'loading' || voiceStatus === 'speaking' || voiceStatus === 'fallback';
+
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.97, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="studio-panel max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl p-5 text-[#F4F1EA] sm:p-6"
+      >
+        {/* Header */}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold tracking-tight">
+              Interactive Trigonometry Lab
+            </h2>
+            <p className="text-xs text-stone-400">
+              Visual Class 9–12 sandbox with AI Voice Teacher explanations.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              stopVoice();
+              setActiveView('build');
+            }}
+            className="rounded-full p-2 text-stone-400 transition hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* ElevenLabs AI Voice Teacher Bar */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D99B26]/30 bg-black/40 px-3.5 py-2.5">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => handleSpeak()}
+              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                isBusyVoice
+                  ? 'bg-[#E05A47] text-white'
+                  : 'bg-[#D99B26] text-[#14171C] hover:bg-[#E5AA38]'
+              }`}
+            >
+              {voiceStatus === 'loading' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : isBusyVoice ? (
+                <Square className="h-3 w-3 fill-current" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5" />
+              )}
+              <span>
+                {voiceStatus === 'loading'
+                  ? 'Speaking...'
+                  : isBusyVoice
+                    ? 'Stop Voice'
+                    : 'Explain Aloud'}
+              </span>
+            </button>
+
+            {/* Animated waveform bars while speaking */}
+            {isBusyVoice && (
+              <div className="flex items-end gap-0.5 h-4">
+                {[0.5, 1, 0.7, 0.9, 0.6].map((h, idx) => (
+                  <motion.span
+                    key={idx}
+                    animate={{ scaleY: [0.35, h, 0.35] }}
+                    transition={{
+                      repeat: Infinity,
+                      duration: 0.6,
+                      delay: idx * 0.1,
+                    }}
+                    className="h-3.5 w-1 origin-bottom rounded-full bg-[#2E9E78]"
+                  />
+                ))}
+              </div>
+            )}
+
+            <span className="text-[11px] text-stone-300">
+              {voiceDetail || 'ElevenLabs Teacher Voice'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <select
+              aria-label="Teacher voice"
+              value={voiceId}
+              onChange={(e) => {
+                setVoiceIdState(e.target.value);
+                setSelectedVoiceId(e.target.value);
+              }}
+              className="rounded-lg border border-white/10 bg-[#14171C] px-2 py-1 text-[11px] text-stone-200 focus:outline-none"
+            >
+              {ELEVENLABS_VOICES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} ({v.role})
+                </option>
+              ))}
+            </select>
+
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-stone-300">
+              <input
+                type="checkbox"
+                checked={autoSpeak}
+                onChange={(e) => setAutoSpeak(e.target.checked)}
+                className="accent-[#D99B26]"
+              />
+              Auto-Voice
+            </label>
+          </div>
+        </div>
+
+        {/* 5 Interactive Tabs */}
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-black/35 p-1 sm:grid-cols-5">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`rounded-xl py-2 text-[11px] font-semibold transition ${
+                tab === t.id
+                  ? 'bg-[#F4F1EA] text-[#14171C]'
+                  : 'text-stone-400 hover:text-white'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Body Content */}
+        {tab === 'circle' ? (
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="rounded-2xl border border-white/10 bg-[#0D1014] p-3">
+              <svg viewBox="0 0 340 210" className="h-52 w-full">
+                <defs>
+                  <pattern id="circle-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path
+                      d="M 20 0 L 0 0 0 20"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.05)"
+                      strokeWidth="1"
+                    />
+                  </pattern>
+                </defs>
+                <rect width="340" height="210" fill="url(#circle-grid)" rx="12" />
+
+                {/* Unit Circle */}
+                <circle
+                  cx={circleCx}
+                  cy={circleCy}
+                  r={circleR}
+                  fill="none"
+                  stroke="#475569"
+                  strokeWidth="1.5"
+                />
+                <line
+                  x1={circleCx - circleR - 8}
+                  y1={circleCy}
+                  x2={waveStartX + waveWidth + 10}
+                  y2={circleCy}
+                  stroke="#475569"
+                  strokeWidth="1"
+                  strokeDasharray="4 4"
+                />
+                <line
+                  x1={circleCx}
+                  y1={circleCy}
+                  x2={circlePx}
+                  y2={circlePy}
+                  stroke="#D99B26"
+                  strokeWidth="2.5"
+                />
+                {/* Height projection on circle */}
+                <line
+                  x1={circlePx}
+                  y1={circleCy}
+                  x2={circlePx}
+                  y2={circlePy}
+                  stroke="#E07B39"
+                  strokeWidth="2.5"
+                />
+                {/* Horizontal sync connector from circle to sine bridge wave */}
+                <line
+                  x1={circlePx}
+                  y1={circlePy}
+                  x2={wavePointX}
+                  y2={wavePointY}
+                  stroke="#2E9E78"
+                  strokeWidth="1.5"
+                  strokeDasharray="4 3"
+                />
+                {/* Sine arch curve */}
+                <path d={sineWavePath} fill="none" stroke="#3B7DD8" strokeWidth="3" />
+                <circle cx={circlePx} cy={circlePy} r="4.5" fill="#D99B26" />
+                <circle cx={wavePointX} cy={wavePointY} r="5" fill="#6EE7B7" />
+
+                <text x={circleCx} y="190" fill="#94A3B8" fontSize="10" textAnchor="middle">
+                  Unit Circle (θ = {waveDeg}°)
+                </text>
+                <text
+                  x={waveStartX + waveWidth * 0.5}
+                  y="190"
+                  fill="#60A5FA"
+                  fontSize="10"
+                  textAnchor="middle"
+                >
+                  Bridge Arch y = A·sin(θ)
+                </text>
+              </svg>
+
+              <div className="mt-2 flex items-center gap-3 border-t border-white/10 pt-2.5">
+                <button
+                  type="button"
+                  onClick={() => setWavePlaying(!wavePlaying)}
+                  className="flex items-center gap-1 rounded-xl bg-[#F4F1EA] px-3 py-1.5 text-xs font-bold text-[#14171C]"
+                >
+                  {wavePlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  <span>{wavePlaying ? 'Pause' : 'Animate'}</span>
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={180}
+                  step={5}
+                  value={waveDeg}
+                  onChange={(e) => {
+                    setWavePlaying(false);
+                    setWaveDeg(Number(e.target.value));
+                  }}
+                  className="h-1.5 flex-1 cursor-pointer accent-[#D99B26]"
+                />
+                <span className="w-10 text-right font-mono text-xs font-bold text-[#D99B26]">
+                  {waveDeg}°
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between space-y-3">
+              <div className="space-y-2.5">
+                <div className="rounded-xl bg-black/35 p-3">
+                  <div className="mb-1 text-[11px] font-semibold text-[#D99B26]">
+                    How a Circle Builds an Arch Bridge
+                  </div>
+                  <KaTeXMath
+                    latex={`y = 4\\sin(${waveDeg}^\\circ) = ${(4 * Math.sin(waveRad)).toFixed(2)}\\text{ m}`}
+                  />
+                </div>
+                <div className="rounded-xl bg-black/35 p-3">
+                  <div className="mb-1 text-[11px] font-semibold text-[#2E9E78]">
+                    Radian Conversion (Class 11–12)
+                  </div>
+                  <KaTeXMath
+                    latex={`${waveDeg}^\\circ = ${((waveDeg / 180) * Math.PI).toFixed(2)}\\text{ rad}`}
+                  />
+                </div>
+                <p className="text-xs leading-relaxed text-stone-300">
+                  As θ turns from 0° to 180° around the circle, sin θ rises smoothly from 0 → 1 → 0 — creating the exact curve you type in the Equation Box!
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={tryInLab}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F4F1EA] py-3 text-xs font-bold text-[#14171C] transition hover:bg-white"
+              >
+                <span>Try Level {targetLevel.number}: {targetLevel.title}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        ) : tab === 'quiz' ? (
+          <div className="grid gap-5 md:grid-cols-2">
+            {/* Practice Question Card */}
+            <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0D1014] p-4">
+              <div>
+                <div className="mb-2 flex items-center justify-between text-[11px]">
+                  <span className="font-bold uppercase tracking-wider text-[#D99B26]">
+                    Question {quizIdx + 1} / {QUIZ_ITEMS.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSpeak(currentQuiz.question)}
+                    className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-stone-200 hover:bg-white/20"
+                  >
+                    <Volume2 className="h-3 w-3 text-[#D99B26]" />
+                    <span>Read</span>
+                  </button>
+                </div>
+
+                <p className="text-sm font-medium text-[#F4F1EA]">{currentQuiz.question}</p>
+
+                <div className="my-3 rounded-xl bg-black/45 p-2.5 text-center">
+                  <KaTeXMath latex={currentQuiz.latex} />
+                </div>
+
+                <div className="space-y-2">
+                  {currentQuiz.choices.map((choice, idx) => {
+                    const answered = chosenQuizOpt !== null;
+                    const isRight = idx === currentQuiz.correctIdx;
+                    const isPicked = idx === chosenQuizOpt;
+                    return (
+                      <button
+                        key={choice}
+                        type="button"
+                        disabled={answered}
+                        onClick={() => answerQuiz(idx)}
+                        className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          !answered
+                            ? 'border-white/15 bg-white/5 hover:border-[#D99B26] hover:bg-white/10'
+                            : isRight
+                              ? 'border-[#2E9E78] bg-[#2E9E78]/20 text-[#6EE7B7]'
+                              : isPicked
+                                ? 'border-[#E05A47] bg-[#E05A47]/20 text-[#FCA5A5]'
+                                : 'border-white/5 bg-black/20 text-stone-500'
+                        }`}
+                      >
+                        <span>{choice}</span>
+                        {answered && isRight && <CheckCircle2 className="h-4 w-4 text-[#2E9E78]" />}
+                        {answered && isPicked && !isRight && (
+                          <XCircle className="h-4 w-4 text-[#E05A47]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {chosenQuizOpt !== null && (
+                <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+                  <div className="rounded-xl bg-black/45 p-2 text-center">
+                    <KaTeXMath latex={currentQuiz.explanationLatex} className="text-xs text-[#6EE7B7]" />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSpeak(currentQuiz.explanationSpoken)}
+                      className="flex items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/20"
+                    >
+                      <Volume2 className="h-3.5 w-3.5 text-[#D99B26]" />
+                      <span>Hear Why</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setChosenQuizOpt(null);
+                        setQuizIdx((prev) => (prev + 1) % QUIZ_ITEMS.length);
+                      }}
+                      className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#F4F1EA] py-2 text-xs font-bold text-[#14171C] hover:bg-white"
+                    >
+                      <span>Next Question</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Concept Mastery Dashboard */}
+            <div className="flex flex-col justify-between space-y-3">
+              <div className="rounded-2xl bg-black/35 p-4">
+                <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-300">
+                  <Award className="h-4 w-4 text-[#D99B26]" />
+                  <span>Your Trig Mastery</span>
+                </div>
+                <div className="space-y-2.5">
+                  {(
+                    [
+                      { key: 'sin', label: 'Sine (P / H)', color: '#E07B39' },
+                      { key: 'cos', label: 'Cosine (B / H)', color: '#2E9E78' },
+                      { key: 'tan', label: 'Tangent (P / B)', color: '#D99B26' },
+                      { key: 'forces', label: 'Force Components', color: '#3B7DD8' },
+                      { key: 'radians', label: 'Radian Measure', color: '#A78BFA' },
+                    ] as const
+                  ).map((row) => {
+                    const pct = conceptMastery[row.key] ?? 0;
+                    return (
+                      <div key={row.key}>
+                        <div className="mb-1 flex justify-between text-[11px]">
+                          <span className="text-stone-300">{row.label}</span>
+                          <span className="font-mono font-semibold text-stone-200">{pct}%</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{ width: `${pct}%`, backgroundColor: row.color }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={tryInLab}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F4F1EA] py-3 text-xs font-bold text-[#14171C] transition hover:bg-white"
+              >
+                <span>Play {targetLevel.tierLabel}: {targetLevel.title}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0D1014] p-3">
+              <svg viewBox="0 0 340 210" className="h-48 w-full">
+                <defs>
+                  <pattern id="trig-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path
+                      d="M 20 0 L 0 0 0 20"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.05)"
+                      strokeWidth="1"
+                    />
+                  </pattern>
+                </defs>
+                <rect width="340" height="210" fill="url(#trig-grid)" rx="12" />
+
+                <line
+                  x1={originX}
+                  y1={originY}
+                  x2={tipX}
+                  y2={originY}
+                  stroke="#2E9E78"
+                  strokeWidth="3"
+                  strokeDasharray="6 4"
+                />
+                <line
+                  x1={tipX}
+                  y1={originY}
+                  x2={tipX}
+                  y2={tipY}
+                  stroke="#E07B39"
+                  strokeWidth="3"
+                  strokeDasharray="6 4"
+                />
+                <line
+                  x1={originX}
+                  y1={originY}
+                  x2={tipX}
+                  y2={tipY}
+                  stroke="#3B7DD8"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                />
+                <rect
+                  x={tipX - 10}
+                  y={originY - 10}
+                  width="10"
+                  height="10"
+                  fill="none"
+                  stroke="#94A3B8"
+                  strokeWidth="1.5"
+                />
+                <path
+                  d={`M ${originX + 34} ${originY} A 34 34 0 0 0 ${
+                    originX + 34 * Math.cos(rad)
+                  } ${originY - 34 * Math.sin(rad)}`}
+                  fill="none"
+                  stroke="#D99B26"
+                  strokeWidth="2.5"
+                />
+                <circle cx={originX} cy={originY} r="5.5" fill="#D99B26" />
+                <circle cx={tipX} cy={tipY} r="5.5" fill="#F4F1EA" />
+
+                <text
+                  x={(originX + tipX) * 0.5}
+                  y={originY + 18}
+                  fill="#2E9E78"
+                  fontSize="11"
+                  fontFamily="monospace"
+                  textAnchor="middle"
+                >
+                  B = {baseB.toFixed(1)}m
+                </text>
+                <text
+                  x={tipX + 10}
+                  y={(originY + tipY) * 0.5}
+                  fill="#E07B39"
+                  fontSize="11"
+                  fontFamily="monospace"
+                >
+                  P = {perpP.toFixed(1)}m
+                </text>
+                <text
+                  x={originX + 46}
+                  y={originY - 10}
+                  fill="#D99B26"
+                  fontSize="12"
+                  fontWeight="bold"
+                  fontFamily="monospace"
+                >
+                  {angleDeg}°
+                </text>
+              </svg>
+
+              <div className="mt-2 space-y-2 border-t border-white/10 pt-2.5">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono text-[11px] text-stone-400">Angle θ: {angleDeg}°</span>
+                  <div className="flex gap-1">
+                    {[30, 45, 60].map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        onClick={() => setAngleDeg(a)}
+                        className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold transition ${
+                          angleDeg === a
+                            ? 'bg-[#D99B26] text-[#14171C]'
+                            : 'bg-white/10 text-stone-300 hover:bg-white/20'
+                        }`}
+                      >
+                        {a}°
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={15}
+                  max={75}
+                  step={5}
+                  value={angleDeg}
+                  onChange={(e) => setAngleDeg(Number(e.target.value))}
+                  className="h-1.5 w-full cursor-pointer accent-[#D99B26]"
+                />
+                <div>
+                  <div className="mb-0.5 flex justify-between font-mono text-[11px]">
+                    <span className="text-stone-400">Beam Hypotenuse (H)</span>
+                    <span className="font-bold text-[#60A5FA]">{beamLen} m</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={5}
+                    max={13}
+                    step={0.5}
+                    value={beamLen}
+                    onChange={(e) => setBeamLen(Number(e.target.value))}
+                    className="h-1.5 w-full cursor-pointer accent-[#3B7DD8]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between space-y-3">
+              {tab === 'triangle' && (
+                <div className="space-y-2">
+                  <div className="rounded-xl bg-black/35 p-2.5">
+                    <div className="mb-0.5 text-[11px] font-semibold text-[#E07B39]">
+                      Height P = H · sin θ
+                    </div>
+                    <KaTeXMath
+                      latex={`\\sin(${angleDeg}^\\circ) = ${exact ? `${exact.sin} = ` : ''}\\frac{${perpP.toFixed(1)}}{${beamLen}} = ${Math.sin(rad).toFixed(2)}`}
+                    />
+                  </div>
+                  <div className="rounded-xl bg-black/35 p-2.5">
+                    <div className="mb-0.5 text-[11px] font-semibold text-[#2E9E78]">
+                      Base B = H · cos θ
+                    </div>
+                    <KaTeXMath
+                      latex={`\\cos(${angleDeg}^\\circ) = ${exact ? `${exact.cos} = ` : ''}\\frac{${baseB.toFixed(1)}}{${beamLen}} = ${Math.cos(rad).toFixed(2)}`}
+                    />
+                  </div>
+                  <div className="rounded-xl bg-black/35 p-2.5">
+                    <div className="mb-0.5 text-[11px] font-semibold text-[#D99B26]">
+                      Slope tan θ = P / B
+                    </div>
+                    <KaTeXMath
+                      latex={`\\tan(${angleDeg}^\\circ) = ${exact ? `${exact.tan} = ` : ''}${Math.tan(rad).toFixed(2)}`}
+                    />
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-stone-300">
+                    <strong className="text-[#D99B26]">Memory Rule:</strong> Pandit Badri Prasad / Har Har Bole →{' '}
+                    <span className="font-mono">sin = P/H, cos = B/H, tan = P/B</span>
+                  </div>
+                </div>
+              )}
+
+              {tab === 'forces' && (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl bg-black/35 p-3">
+                    <div className="mb-1 text-[11px] font-semibold text-[#E07B39]">
+                      Vertical Load Carried
+                    </div>
+                    <KaTeXMath
+                      latex={`F_y = F\\sin(${angleDeg}^\\circ) = ${(100 * Math.sin(rad)).toFixed(1)}\\text{ kN}`}
+                    />
+                  </div>
+                  <div className="rounded-xl bg-black/35 p-3">
+                    <div className="mb-1 text-[11px] font-semibold text-[#2E9E78]">
+                      Horizontal Push
+                    </div>
+                    <KaTeXMath
+                      latex={`F_x = F\\cos(${angleDeg}^\\circ) = ${(100 * Math.cos(rad)).toFixed(1)}\\text{ kN}`}
+                    />
+                  </div>
+                  <div
+                    className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                      angleDeg < 25
+                        ? 'bg-[#E05A47]/20 text-[#FCA5A5]'
+                        : 'bg-[#2E9E78]/20 text-[#6EE7B7]'
+                    }`}
+                  >
+                    {angleDeg < 25
+                      ? 'Warning: Angle below 25°! Very small sin θ makes beam compression spike.'
+                      : 'Strong angle! Healthy sin θ lifts bridge load cleanly.'}
+                  </div>
+                </div>
+              )}
+
+              {tab === 'cables' && (
+                <div className="space-y-2.5">
+                  <div className="rounded-xl bg-black/35 p-3">
+                    <div className="mb-1 text-[11px] font-semibold text-[#2E9E78]">
+                      Cable Tension (100 kN Deck)
+                    </div>
+                    <KaTeXMath
+                      latex={`T = \\frac{W}{2\\sin(${angleDeg}^\\circ)} = ${cableT.toFixed(1)}\\text{ kN}`}
+                    />
+                  </div>
+                  <p className="text-xs text-stone-400">
+                    Try θ = 15° vs 45°: taller pylons give steeper cables and prevent snapping under heavy trucks!
+                  </p>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={tryInLab}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F4F1EA] py-3 text-xs font-bold text-[#14171C] transition hover:bg-white"
+              >
+                <span>Play Level {targetLevel.number}: {targetLevel.title}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </motion.div>
+    </div>
+  );
+}
