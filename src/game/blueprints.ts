@@ -2,6 +2,9 @@ import type { BeamData, JointData, TerrainSpec } from '../game/types';
 
 export type BlueprintId =
   | 'empty'
+  | 'starter-l1-almost'
+  | 'starter-l2-flat'
+  | 'starter-flat-deck'
   | 'king-post'
   | 'warren-60'
   | 'pratt'
@@ -82,6 +85,50 @@ export function buildBlueprintForSpec(
   };
 
   const deckYAt = (t: number) => round2(lerp(leftY, rightY, t));
+
+  if (id === 'starter-l1-almost') {
+    const midDeck: JointData = { id: 'j-deck-mid', x: 0, y: deckYAt(0.5) };
+    const peak: JointData = { id: 'j-peak', x: 0, y: round2(deckYAt(0.5) + 4.5) };
+    joints.push(midDeck, peak, rightAnchor);
+
+    addBeam('anchor-left', 'j-deck-mid', 'wood', true);
+    addBeam('j-deck-mid', 'anchor-right', 'wood', true);
+    addBeam('anchor-left', 'j-peak', 'wood');
+    addBeam('j-deck-mid', 'j-peak', 'wood');
+    return { joints, beams };
+  }
+
+  if (id === 'starter-l2-flat') {
+    const midDeck: JointData = { id: 'j-deck-mid', x: 0, y: deckYAt(0.5) };
+    const peak: JointData = { id: 'j-peak', x: 0, y: round2(deckYAt(0.5) + 1.4) };
+    joints.push(midDeck, peak, rightAnchor);
+
+    addBeam('anchor-left', 'j-deck-mid', 'wood', true);
+    addBeam('j-deck-mid', 'anchor-right', 'wood', true);
+    addBeam('anchor-left', 'j-peak', 'wood');
+    addBeam('j-peak', 'anchor-right', 'wood');
+    addBeam('j-deck-mid', 'j-peak', 'wood');
+    return { joints, beams };
+  }
+
+  if (id === 'starter-flat-deck') {
+    const bays = 4;
+    const bayWidth = spec.gapWidth / bays;
+    const deckIds: string[] = ['anchor-left'];
+    for (let i = 1; i < bays; i++) {
+      const t = i / bays;
+      const jId = `j-d-${i}`;
+      joints.push({ id: jId, x: round2(-halfGap + i * bayWidth), y: deckYAt(t) });
+      deckIds.push(jId);
+    }
+    deckIds.push('anchor-right');
+    joints.push(rightAnchor);
+
+    for (let i = 0; i < bays; i++) {
+      addBeam(deckIds[i], deckIds[i + 1], 'wood', true);
+    }
+    return { joints, beams };
+  }
 
   if (id === 'king-post') {
     // 2 bays with a clean 30-degree peak triangle + center vertical king post

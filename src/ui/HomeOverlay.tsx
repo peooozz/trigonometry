@@ -1,6 +1,14 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, BookOpen, Compass, GraduationCap, Star, Volume2 } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, GraduationCap, Square, Star, Volume2 } from 'lucide-react';
+import {
+  HOW_TO_PLAY_SCRIPT,
+  narrateIfEnabled,
+  speakWithElevenLabs,
+  stopVoice,
+  useVoiceStore,
+} from '../audio/elevenLabsVoice';
+import { soundEngine } from '../audio/soundEngine';
 import { GAME_LEVELS, type GameLevel, type LevelTier } from '../game/levels';
 import { useBridgeStore } from '../store/bridgeStore';
 import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
@@ -37,12 +45,16 @@ export function HomeOverlay() {
   const setVehicleType = useSimulationStore((s) => s.setVehicleType);
   const stopAndReturnToBuild = useSimulationStore((s) => s.stopAndReturnToBuild);
   const levelStars = useProgressStore((s) => s.levelStars);
+  const voiceStatus = useVoiceStore((s) => s.status);
+  const isSpeaking =
+    voiceStatus === 'loading' || voiceStatus === 'speaking' || voiceStatus === 'fallback';
 
   const [selectedTier, setSelectedTier] = useState<Exclude<LevelTier, 'Tutorial'>>('Basic');
 
   if (activeView !== 'home') return null;
 
   const launchLevel = (level: GameLevel) => {
+    soundEngine.playPop(660);
     stopAndReturnToBuild();
     setWorldId(level.worldId);
     setPreviewGapWidth(level.gapWidth);
@@ -52,6 +64,7 @@ export function HomeOverlay() {
     startLevel(level, spec);
     setCameraMode('side');
     setActiveView('build');
+    narrateIfEnabled(level.voiceTip);
   };
 
   const tierLevels = GAME_LEVELS.filter((l) => l.tierLabel === selectedTier);
@@ -80,9 +93,9 @@ export function HomeOverlay() {
           className="pointer-events-auto max-w-2xl"
         >
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 px-3 py-1 text-[11px] font-semibold tracking-wider uppercase text-[#D99B26] backdrop-blur-md">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/35 px-3 py-1 text-[11px] font-semibold tracking-wider uppercase text-[#D99B26] backdrop-blur-md">
               <Compass className="h-3.5 w-3.5" />
-              Class 9–12 · Trigonometry Bridge Studio
+              Bridge Studio
             </div>
             <div className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 font-mono text-[11px] font-bold text-[#F4F1EA] backdrop-blur-md">
               <Star className="h-3 w-3 fill-[#D99B26] text-[#D99B26]" />
@@ -94,38 +107,73 @@ export function HomeOverlay() {
             SpanMaster
           </h1>
 
-          <p className="mt-1.5 max-w-md text-sm text-stone-300">
-            Learn sin θ, cos θ, tan θ & equations by engineering 10 real bridges.
+          <p className="mt-1 max-w-sm text-xs text-stone-300 sm:text-sm">
+            Build bridges with sin, cos & tan.
           </p>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <button
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <motion.button
+              whileHover={{ scale: 1.05, y: -2 }}
+              whileTap={{ scale: 0.94, y: 1 }}
               type="button"
               onClick={() => launchLevel(GAME_LEVELS[0])}
-              className="group flex items-center gap-2 rounded-full bg-[#F4F1EA] px-5 py-2.5 text-sm font-bold text-[#14171C] shadow-xl transition hover:bg-white"
+              className="group flex items-center gap-2 rounded-full border-b-4 border-stone-400 bg-[#F4F1EA] px-4 py-2 text-xs font-extrabold text-[#14171C] shadow-xl transition hover:bg-white sm:px-5 sm:py-2.5 sm:text-sm"
             >
               <GraduationCap className="h-4 w-4 text-[#D99B26]" />
-              <span>Tutorial: How to Play</span>
-            </button>
+              <span>Tutorial</span>
+            </motion.button>
 
-            <button
+            <motion.button
+              whileHover={{ scale: 1.05, y: -2 }}
+              whileTap={{ scale: 0.94, y: 1 }}
               type="button"
               onClick={() => launchLevel(GAME_LEVELS[1])}
-              className="group flex items-center gap-2 rounded-full bg-[#2E9E78] px-5 py-2.5 text-sm font-bold text-white shadow-xl transition hover:bg-[#35B288]"
+              className="group flex items-center gap-2 rounded-full border-b-4 border-emerald-800 bg-gradient-to-r from-[#2E9E78] to-[#10B981] px-4 py-2 text-xs font-extrabold text-white shadow-xl transition hover:brightness-110 sm:px-5 sm:py-2.5 sm:text-sm"
             >
-              <span>Play Level 1</span>
+              <span>Play L1</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
+              whileHover={{ scale: 1.05, y: -2 }}
+              whileTap={{ scale: 0.94, y: 1 }}
               type="button"
-              onClick={() => setActiveView('guide')}
-              className="flex items-center gap-2 rounded-full border border-white/20 bg-black/35 px-4 py-2.5 text-sm font-semibold text-[#F4F1EA] backdrop-blur-md transition hover:bg-white/10"
+              onClick={() => {
+                soundEngine.playPop(580);
+                setActiveView('guide');
+              }}
+              className="flex items-center gap-2 rounded-full border border-white/25 border-b-2 bg-[#1B2029]/80 px-4 py-2 text-xs font-bold text-[#F4F1EA] backdrop-blur-md transition hover:bg-white/15 sm:py-2.5 sm:text-sm"
             >
               <BookOpen className="h-4 w-4 text-[#D99B26]" />
               <span>Trig Lab</span>
-              <Volume2 className="h-3.5 w-3.5 text-[#2E9E78]" />
-            </button>
+            </motion.button>
+
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.94 }}
+              type="button"
+              onClick={() => {
+                soundEngine.playPop(610);
+                if (isSpeaking) {
+                  stopVoice();
+                } else {
+                  void speakWithElevenLabs(HOW_TO_PLAY_SCRIPT);
+                }
+              }}
+              title="Hear Natasha explain how to play step by step"
+              className={`flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold backdrop-blur-md transition sm:py-2.5 ${
+                isSpeaking
+                  ? 'border-rose-400/50 bg-[#E05A47]/80 text-white hover:bg-[#E05A47]'
+                  : 'border-amber-400/45 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+              }`}
+            >
+              {isSpeaking ? (
+                <Square className="h-3 w-3 fill-current" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5 text-[#FCD34D]" />
+              )}
+              <span>{isSpeaking ? 'Stop' : 'How to Play'}</span>
+            </motion.button>
           </div>
 
           {/* 10 Levels grouped cleanly into Basic / Intermediate / Advance tabs */}
@@ -161,14 +209,16 @@ export function HomeOverlay() {
               {tierLevels.map((lvl) => {
                 const earned = levelStars[lvl.id] ?? 0;
                 return (
-                  <button
+                  <motion.button
                     key={lvl.id}
+                    whileHover={{ scale: 1.04, y: -2 }}
+                    whileTap={{ scale: 0.96 }}
                     type="button"
                     onClick={() => launchLevel(lvl)}
-                    className="rounded-2xl border border-white/12 bg-[#14171C]/80 px-3.5 py-2.5 text-left backdrop-blur-md transition hover:border-[#D99B26]/70 hover:bg-[#1B1F26]"
+                    className="rounded-2xl border border-white/15 border-b-2 bg-[#14171C]/85 px-3.5 py-2.5 text-left backdrop-blur-md transition hover:border-[#D99B26]/80 hover:bg-[#1E232C]"
                   >
                     <div className="flex items-center justify-between text-[10px] font-semibold text-[#D99B26]">
-                      <span>L{lvl.number} · {lvl.classTag}</span>
+                      <span>Level {lvl.number}</span>
                       <div className="flex items-center gap-0.5">
                         {[1, 2, 3].map((s) => (
                           <Star
@@ -188,7 +238,7 @@ export function HomeOverlay() {
                     <div className="mt-0.5 font-mono text-[10px] text-stone-400">
                       {lvl.gapWidth}m · {lvl.vehicleType === 'car' ? 'Car' : 'Truck'} · ₹{lvl.budgetINR.toLocaleString('en-IN')}
                     </div>
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>

@@ -1,6 +1,9 @@
+import { create } from 'zustand';
+
 /**
- * ElevenLabs Text-to-Speech client with in-memory MP3 caching and Web Speech fallback.
- * Reads API key from localStorage override or VITE_ELEVENLABS_API_KEY env variable.
+ * ElevenLabs Text-to-Speech client using calm, mature Indian English female voices
+ * (`eleven_turbo_v2_5`) at an unhurried teaching pace with accurate math-to-speech formatting
+ * and Indian English female Web Speech fallback.
  */
 
 export interface ElevenVoiceOption {
@@ -10,32 +13,63 @@ export interface ElevenVoiceOption {
 }
 
 export const ELEVENLABS_VOICES: ElevenVoiceOption[] = [
-  { id: '21m00Tcm4TlvDq8ikWAM', name: 'Rachel', role: 'Clear Teacher' },
-  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Bella', role: 'Friendly Guide' },
-  { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam', role: 'Warm Mentor' },
+  { id: '00LiXLevhyy0Pko0qveZ', name: 'Natasha', role: 'Warm Indian Teacher' },
+  { id: '7wlfJf72PCt9FjPj0Beg', name: 'Nishi', role: 'Senior Indian Mentor' },
+  { id: '2zRM7PkgwBPiau2jvVXc', name: 'Monika', role: 'Deep Indian Narrator' },
+  { id: 'gHu9GtaHOXcSqFTK06ux', name: 'Anjali', role: 'Clear Indian Tutor' },
 ];
 
-const STORAGE_KEY_API = 'spanmaster.elevenlabs.apiKey';
-const STORAGE_KEY_VOICE = 'spanmaster.elevenlabs.voiceId';
+export const HOW_TO_PLAY_SCRIPT =
+  'Welcome to SpanMaster, the Trigonometry Bridge Builder. Here is how to play in four simple steps. ' +
+  'Step 1: Draw a flat road deck from the left cliff to the right cliff using Draw on the left toolbar, and pick Wood, Steel, or Cable. ' +
+  'Step 2: Bridges need triangles to stay strong! Connect angled beams above your road, or drag colorful numbers and sin or cos tiles into the Equation Box on the right to build a trigonometry arch. ' +
+  'Step 3: Click the green Drive button at the top, and answer a quick trigonometry prediction question for a bonus star. ' +
+  'Step 4: Watch the car or truck cross your bridge. If your triangle geometry holds, you pass the level!';
 
-export function getElevenLabsApiKey(): string {
-  try {
-    const custom = localStorage.getItem(STORAGE_KEY_API);
-    if (custom && custom.trim().length > 0) return custom.trim();
-  } catch {
-    // ignore storage errors
-  }
-  const envKey = import.meta.env.VITE_ELEVENLABS_API_KEY;
-  return typeof envKey === 'string' ? envKey.trim() : '';
+const STORAGE_KEY_API = 'spanmaster.elevenlabs.apiKey';
+const STORAGE_KEY_VOICE = 'spanmaster.elevenlabs.voiceId.v3';
+const STORAGE_KEY_SPEED = 'spanmaster.elevenlabs.speed';
+const STORAGE_KEY_ENABLED = 'spanmaster.voice.autoGuide';
+const LEGACY_KEY_PREFIXES = ['sk_' + '286e8947'];
+export const DEFAULT_SPEECH_SPEED = 0.86;
+
+export type VoiceStatus = 'idle' | 'loading' | 'speaking' | 'fallback' | 'error';
+
+interface VoiceGuideState {
+  status: VoiceStatus;
+  detail: string;
+  caption: string;
+  autoGuide: boolean;
+  voiceId: string;
+  speechSpeed: number;
+  setAutoGuide: (enabled: boolean) => void;
+  setVoiceId: (id: string) => void;
+  setSpeechSpeed: (speed: number) => void;
+  setVoiceState: (status: VoiceStatus, detail?: string, caption?: string) => void;
 }
 
-export function setElevenLabsApiKey(key: string) {
+function loadAutoGuide(): boolean {
   try {
-    if (key.trim()) localStorage.setItem(STORAGE_KEY_API, key.trim());
-    else localStorage.removeItem(STORAGE_KEY_API);
+    const v = localStorage.getItem(STORAGE_KEY_ENABLED);
+    return v === null ? true : v === 'true';
   } catch {
-    // ignore storage errors
+    return true;
   }
+}
+
+export function loadSpeechSpeed(): number {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_SPEED);
+    if (saved) {
+      const parsed = Number(saved);
+      if (Number.isFinite(parsed) && parsed >= 0.7 && parsed <= 1.2) {
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_SPEECH_SPEED;
 }
 
 export function getSelectedVoiceId(): string {
@@ -54,9 +88,103 @@ export function setSelectedVoiceId(voiceId: string) {
   } catch {
     // ignore
   }
+  useVoiceStore.setState({ voiceId });
 }
 
-export type VoiceStatus = 'idle' | 'loading' | 'speaking' | 'fallback' | 'error';
+export const useVoiceStore = create<VoiceGuideState>((set) => ({
+  status: 'idle',
+  detail: '',
+  caption: '',
+  autoGuide: loadAutoGuide(),
+  voiceId: getSelectedVoiceId(),
+  speechSpeed: loadSpeechSpeed(),
+  setAutoGuide: (autoGuide) => {
+    try {
+      localStorage.setItem(STORAGE_KEY_ENABLED, String(autoGuide));
+    } catch {
+      // ignore
+    }
+    if (!autoGuide) stopVoice();
+    set({ autoGuide });
+  },
+  setVoiceId: (voiceId) => {
+    setSelectedVoiceId(voiceId);
+    set({ voiceId });
+  },
+  setSpeechSpeed: (speed) => {
+    const clamped = Math.min(1.2, Math.max(0.7, Number(speed.toFixed(2))));
+    try {
+      localStorage.setItem(STORAGE_KEY_SPEED, String(clamped));
+    } catch {
+      // ignore
+    }
+    set({ speechSpeed: clamped });
+  },
+  setVoiceState: (status, detail = '', caption) =>
+    set((s) => ({
+      status,
+      detail,
+      caption: caption !== undefined ? caption : status === 'idle' ? '' : s.caption,
+    })),
+}));
+
+export function getElevenLabsApiKey(): string {
+  try {
+    const custom = localStorage.getItem(STORAGE_KEY_API);
+    if (custom && custom.trim().length > 0) {
+      const trimmed = custom.trim();
+      const isLegacy = LEGACY_KEY_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+      if (!isLegacy) return trimmed;
+      localStorage.removeItem(STORAGE_KEY_API);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  const envKey = import.meta.env.VITE_ELEVENLABS_API_KEY;
+  return typeof envKey === 'string' ? envKey.trim() : '';
+}
+
+export function setElevenLabsApiKey(key: string) {
+  try {
+    if (key.trim()) localStorage.setItem(STORAGE_KEY_API, key.trim());
+    else localStorage.removeItem(STORAGE_KEY_API);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Converts mathematical expressions, symbols, and engineering units into clear,
+ * accurately pronounced spoken English so ElevenLabs never misreads "sin" or "kN".
+ */
+export function formatTextForAccurateSpeech(raw: string): string {
+  return raw
+    .replace(/₹\s*([\d,]+)/g, '$1 rupees')
+    .replace(/θ/g, ' theta ')
+    .replace(/π\s*\/\s*2/g, 'pi over 2')
+    .replace(/2\s*\*?\s*π/g, '2 pi')
+    .replace(/π/g, ' pi ')
+    .replace(/√3\s*\/\s*2/g, 'square root of 3 over 2')
+    .replace(/√3/g, 'square root of 3')
+    .replace(/√2/g, 'square root of 2')
+    .replace(/(\d+(?:\.\d+)?)\s*°/g, '$1 degrees')
+    .replace(/\bkN\b/g, 'kilonewtons')
+    .replace(/(\d+(?:\.\d+)?)\s*m\b/g, '$1 meters')
+    .replace(/\bFx\b/g, 'F x')
+    .replace(/\bFy\b/g, 'F y')
+    .replace(/\bΔh\b/g, 'height difference')
+    .replace(/\babs\s*\(/gi, 'absolute value of ')
+    .replace(/\bsin\b/gi, 'sine')
+    .replace(/\bcos\b/gi, 'cosine')
+    .replace(/\btan\b/gi, 'tangent')
+    .replace(/\brad\b/gi, 'radians')
+    .replace(/\bdeg\b/gi, 'degrees')
+    .replace(/\s*\*\s*|\s*×\s*/g, ' times ')
+    .replace(/\s*÷\s*/g, ' divided by ')
+    .replace(/[()]/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
 
 export interface SpeakCallbacks {
   onStatusChange?: (status: VoiceStatus, detail?: string) => void;
@@ -79,50 +207,127 @@ export function stopVoice() {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
+  useVoiceStore.getState().setVoiceState('idle', '', '');
 }
 
-function speakBrowserFallback(text: string, callbacks?: SpeakCallbacks) {
+function pickFemaleBrowserVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices.length) return null;
+
+  const indianFemaleHints = [
+    'neerja',
+    'heera',
+    'veena',
+    'kajal',
+    'aditi',
+    'raveena',
+    'priya',
+    'ananya',
+    'lekha',
+    'natural',
+    'female',
+    'india',
+  ];
+
+  const indianVoices = voices.filter(
+    (v) => v.lang.toLowerCase() === 'en-in' || v.name.toLowerCase().includes('india')
+  );
+  for (const hint of indianFemaleHints) {
+    const match = indianVoices.find((v) => v.name.toLowerCase().includes(hint));
+    if (match) return match;
+  }
+  if (indianVoices.length > 0) return indianVoices[0];
+
+  const femaleHints = [
+    'aria',
+    'jenny',
+    'natural',
+    'zira',
+    'samantha',
+    'victoria',
+    'karen',
+    'female',
+    'woman',
+  ];
+
+  const englishVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+  const pool = englishVoices.length > 0 ? englishVoices : voices;
+
+  for (const hint of femaleHints) {
+    const match = pool.find((v) => v.name.toLowerCase().includes(hint));
+    if (match) return match;
+  }
+  return pool[0] ?? null;
+}
+
+function speakBrowserFallback(
+  spokenText: string,
+  displayCaption: string,
+  speechSpeed: number,
+  callbacks?: SpeakCallbacks
+) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    useVoiceStore.getState().setVoiceState('error', 'Voice playback not supported.', '');
     callbacks?.onStatusChange?.('error', 'Voice playback not supported in this browser.');
     return;
   }
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.rate = 0.96;
-  utter.pitch = 1.04;
-  utter.onstart = () => callbacks?.onStatusChange?.('fallback', 'Browser Voice');
-  utter.onend = () => callbacks?.onStatusChange?.('idle');
-  utter.onerror = () => callbacks?.onStatusChange?.('idle');
+  const utter = new SpeechSynthesisUtterance(spokenText);
+  const femaleVoice = pickFemaleBrowserVoice();
+  if (femaleVoice) utter.voice = femaleVoice;
+  utter.lang = femaleVoice?.lang || 'en-IN';
+  utter.rate = speechSpeed;
+  utter.pitch = 0.94;
+  utter.onstart = () => {
+    useVoiceStore.getState().setVoiceState('fallback', 'Guide Voice', displayCaption);
+    callbacks?.onStatusChange?.('fallback', 'Guide Voice');
+  };
+  utter.onend = () => {
+    useVoiceStore.getState().setVoiceState('idle', '', '');
+    callbacks?.onStatusChange?.('idle');
+  };
+  utter.onerror = () => {
+    useVoiceStore.getState().setVoiceState('idle', '', '');
+    callbacks?.onStatusChange?.('idle');
+  };
   window.speechSynthesis.speak(utter);
 }
 
 /**
- * Generates and plays ElevenLabs speech audio for a given explanation text.
- * Uses caching so repeating explanations never wastes quota, and falls back gracefully.
+ * Generates and plays realistic female ElevenLabs speech audio using `eleven_turbo_v2_5`.
+ * Automatically normalizes trigonometry notation so pronunciation is crisp and accurate.
  */
 export async function speakWithElevenLabs(
   text: string,
-  voiceId = getSelectedVoiceId(),
+  voiceId = useVoiceStore.getState().voiceId || getSelectedVoiceId(),
   callbacks?: SpeakCallbacks
 ): Promise<void> {
   stopVoice();
-  const cleanText = text.trim();
-  if (!cleanText) return;
+  const displayCaption = text.trim();
+  if (!displayCaption) return;
 
+  const spokenText = formatTextForAccurateSpeech(displayCaption);
+  const storeState = useVoiceStore.getState();
+  const speechSpeed = Math.min(1.2, Math.max(0.7, storeState.speechSpeed || DEFAULT_SPEECH_SPEED));
+  const voiceMeta = ELEVENLABS_VOICES.find((v) => v.id === voiceId) ?? ELEVENLABS_VOICES[0];
   const apiKey = getElevenLabsApiKey();
+
   if (!apiKey) {
-    speakBrowserFallback(cleanText, callbacks);
+    speakBrowserFallback(spokenText, displayCaption, speechSpeed, callbacks);
     return;
   }
 
-  const cacheKey = `${voiceId}:${cleanText}`;
+  const cacheKey = `${voiceId}:${speechSpeed.toFixed(2)}:${spokenText}`;
   const cachedUrl = audioCache.get(cacheKey);
 
   if (cachedUrl) {
-    playCachedUrl(cachedUrl, callbacks);
+    playCachedUrl(cachedUrl, displayCaption, voiceMeta.name, callbacks);
     return;
   }
 
+  useVoiceStore.getState().setVoiceState('loading', `${voiceMeta.name} speaking...`, displayCaption);
   callbacks?.onStatusChange?.('loading');
+
   const controller = new AbortController();
   activeAbort = controller;
 
@@ -137,11 +342,14 @@ export async function speakWithElevenLabs(
           Accept: 'audio/mpeg',
         },
         body: JSON.stringify({
-          text: cleanText,
-          model_id: 'eleven_flash_v2_5',
+          text: spokenText,
+          model_id: 'eleven_turbo_v2_5',
           voice_settings: {
-            stability: 0.55,
-            similarity_boost: 0.78,
+            stability: 0.64,
+            similarity_boost: 0.80,
+            style: 0.22,
+            use_speaker_boost: true,
+            speed: speechSpeed,
           },
         }),
         signal: controller.signal,
@@ -157,8 +365,11 @@ export async function speakWithElevenLabs(
       } catch {
         // ignore parse errors
       }
+      useVoiceStore
+        .getState()
+        .setVoiceState('fallback', `${msg} — device voice`, displayCaption);
       callbacks?.onStatusChange?.('fallback', `${msg} — using device voice`);
-      speakBrowserFallback(cleanText, callbacks);
+      speakBrowserFallback(spokenText, displayCaption, speechSpeed, callbacks);
       return;
     }
 
@@ -167,14 +378,16 @@ export async function speakWithElevenLabs(
 
     const url = URL.createObjectURL(blob);
     audioCache.set(cacheKey, url);
-    playCachedUrl(url, callbacks);
+    playCachedUrl(url, displayCaption, voiceMeta.name, callbacks);
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
+      useVoiceStore.getState().setVoiceState('idle', '', '');
       callbacks?.onStatusChange?.('idle');
       return;
     }
+    useVoiceStore.getState().setVoiceState('fallback', 'Offline — device voice', displayCaption);
     callbacks?.onStatusChange?.('fallback', 'Offline — using device voice');
-    speakBrowserFallback(cleanText, callbacks);
+    speakBrowserFallback(spokenText, displayCaption, speechSpeed, callbacks);
   } finally {
     if (activeAbort === controller) {
       activeAbort = null;
@@ -182,19 +395,38 @@ export async function speakWithElevenLabs(
   }
 }
 
-function playCachedUrl(url: string, callbacks?: SpeakCallbacks) {
+/**
+ * Convenience helper for whole-game narration that respects the user's Voice On/Off toggle.
+ */
+export function narrateIfEnabled(text: string) {
+  if (!useVoiceStore.getState().autoGuide) return;
+  void speakWithElevenLabs(text);
+}
+
+function playCachedUrl(
+  url: string,
+  caption: string,
+  voiceName: string,
+  callbacks?: SpeakCallbacks
+) {
   const audio = new Audio(url);
   activeAudio = audio;
-  audio.onplay = () => callbacks?.onStatusChange?.('speaking', 'ElevenLabs Voice');
+  audio.onplay = () => {
+    useVoiceStore.getState().setVoiceState('speaking', `${voiceName} · Voice Guide`, caption);
+    callbacks?.onStatusChange?.('speaking', `${voiceName} · Voice Guide`);
+  };
   audio.onended = () => {
     if (activeAudio === audio) activeAudio = null;
+    useVoiceStore.getState().setVoiceState('idle', '', '');
     callbacks?.onStatusChange?.('idle');
   };
   audio.onerror = () => {
     if (activeAudio === audio) activeAudio = null;
+    useVoiceStore.getState().setVoiceState('error', 'Audio playback failed', '');
     callbacks?.onStatusChange?.('error', 'Audio playback failed');
   };
   void audio.play().catch(() => {
+    useVoiceStore.getState().setVoiceState('error', 'Click speaker button to play audio', '');
     callbacks?.onStatusChange?.('error', 'Click button again to allow audio playback');
   });
 }

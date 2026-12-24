@@ -64,15 +64,15 @@ export function InstancedFoliage({
     const grassList: GrassPlacement[] = [];
 
     const isInsideBridgeOrRoad = (x: number, z: number) => {
-      if (Math.abs(z) < 4.5 && Math.abs(x) < halfGap + 31) return true;
-      if (Math.abs(z) < 5.2 && Math.abs(x) < halfGap + 4.0) return true;
+      if (Math.abs(z) < 4.5 && Math.abs(x) < halfGap + 37) return true;
+      if (Math.abs(z) < 5.2 && Math.abs(x) < halfGap + 4.5) return true;
       return false;
     };
 
     // Scatter trees across banks and hillsides
     for (let i = 0; i < maxTrees * 5 && treeList.length < maxTrees; i++) {
-      const x = (rand() * 2 - 1) * 72;
-      const z = (rand() * 2 - 1) * 60;
+      const x = (rand() * 2 - 1) * 96;
+      const z = (rand() * 2 - 1) * 78;
       if (isInsideBridgeOrRoad(x, z)) continue;
 
       const y = sampleTerrainHeight(x, z, spec, theme);
@@ -98,10 +98,10 @@ export function InstancedFoliage({
 
     // Scatter river boulders and cliff-toe scree rocks
     for (let i = 0; i < maxRocks * 5 && rockList.length < maxRocks; i++) {
-      const x = (rand() * 2 - 1) * 66;
-      const z = (rand() * 2 - 1) * 58;
+      const x = (rand() * 2 - 1) * 86;
+      const z = (rand() * 2 - 1) * 74;
       // Keep approach road clear, allow river boulders below the bridge line
-      if (Math.abs(z) < 3.5 && Math.abs(x) > halfGap - 0.5 && Math.abs(x) < halfGap + 30) {
+      if (Math.abs(z) < 3.5 && Math.abs(x) > halfGap - 0.5 && Math.abs(x) < halfGap + 36) {
         continue;
       }
       const y = sampleTerrainHeight(x, z, spec, theme);
@@ -129,8 +129,8 @@ export function InstancedFoliage({
 
     // Scatter grass & sedge tufts on meadows and banks
     for (let i = 0; i < maxGrass * 4 && grassList.length < maxGrass; i++) {
-      const x = (rand() * 2 - 1) * 62;
-      const z = (rand() * 2 - 1) * 54;
+      const x = (rand() * 2 - 1) * 84;
+      const z = (rand() * 2 - 1) * 70;
       if (isInsideBridgeOrRoad(x, z)) continue;
 
       const y = sampleTerrainHeight(x, z, spec, theme);

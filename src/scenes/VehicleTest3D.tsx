@@ -611,15 +611,15 @@ export function VehicleTest3D({ spec, shadowsEnabled }: VehicleTest3DProps) {
           {/* Static canyon banks and riverbed floor colliders */}
           <RigidBody type="fixed" colliders={false}>
             <CuboidCollider
-              args={[20, 4, 4]}
-              position={[-halfGap - 20, spec.leftAnchorY - 4, 0]}
+              args={[28, 4, 4]}
+              position={[-halfGap - 28, spec.leftAnchorY - 4, 0]}
             />
             <CuboidCollider
-              args={[20, 4, 4]}
-              position={[halfGap + 20, spec.rightAnchorY - 4, 0]}
+              args={[28, 4, 4]}
+              position={[halfGap + 28, spec.rightAnchorY - 4, 0]}
             />
             <CuboidCollider
-              args={[halfGap + 15, 1, 14]}
+              args={[halfGap + 32, 1, 16]}
               position={[0, spec.waterY - 2.2, 0]}
             />
           </RigidBody>

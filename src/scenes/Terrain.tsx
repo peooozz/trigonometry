@@ -98,8 +98,8 @@ export function sampleTerrainHeight(
 
   const naturalHeight = lerp(channelDeep, bankBaseY - 0.25, wallT) + rockDetail * (1 - approachBand * 0.85) + hills;
 
-  // Blend smoothly into graded roadbed right behind each abutment
-  const roadMask = approachBand * onBank * (1 - smoothstep(26, 48, absX));
+  // Blend smoothly into graded roadbed right behind each abutment (supports spans up to 42m+)
+  const roadMask = approachBand * onBank * (1 - smoothstep(34, 62, absX));
   return lerp(naturalHeight, roadElevation, roadMask * 0.94);
 }
 
@@ -147,7 +147,7 @@ function BridgeAbutment({
   const dir = side === 'left' ? -1 : 1; // points away from gap into the bank
   const wallHeight = Math.max(8, y - waterY + 4.5);
   const wallCenterY = y - wallHeight * 0.5 - 0.15;
-  const roadLength = 28;
+  const roadLength = 34;
 
   return (
     <group position={[x, 0, 0]}>
@@ -258,7 +258,7 @@ function BridgeAbutment({
       ))}
 
       {/* Dashed road center markings */}
-      {Array.from({ length: 7 }).map((_, i) => (
+      {Array.from({ length: 9 }).map((_, i) => (
         <mesh
           key={i}
           position={[dir * (3.2 + i * 3.6), y + 0.01, 0]}
@@ -271,12 +271,12 @@ function BridgeAbutment({
 
       {/* Steel highway guardrails along both road edges */}
       {[-1.72, 1.72].map((zEdge) => (
-        <group key={zEdge} position={[dir * 13.5, y, zEdge]}>
+        <group key={zEdge} position={[dir * 16.5, y, zEdge]}>
           <mesh position={[0, 0.48, 0]} castShadow={shadowsEnabled}>
-            <boxGeometry args={[24, 0.12, 0.06]} />
+            <boxGeometry args={[30, 0.12, 0.06]} />
             <meshStandardMaterial color="#9aa3ad" metalness={0.75} roughness={0.35} />
           </mesh>
-          {[-10, -5, 0, 5, 10].map((px) => (
+          {[-13, -7, 0, 7, 13].map((px) => (
             <mesh key={px} position={[px, 0.28, 0]} castShadow={shadowsEnabled}>
               <boxGeometry args={[0.1, 0.56, 0.1]} />
               <meshStandardMaterial color="#525b66" metalness={0.7} roughness={0.4} />
@@ -350,8 +350,8 @@ export function Terrain({
 
   // Build displaced canyon geometry with slope/elevation/strata vertex coloring
   const terrainGeometry = useMemo(() => {
-    const width = 156;
-    const depth = 136;
+    const width = 212;
+    const depth = 176;
     const segX = segments;
     const segZ = Math.round(segments * 0.86);
 
@@ -410,7 +410,7 @@ export function Terrain({
       const roadStrip =
         (1 - smoothstep(2.0, 4.4, Math.abs(vz))) *
         smoothstep(spec.gapWidth * 0.5 + 0.3, spec.gapWidth * 0.5 + 2.0, absX) *
-        (1 - smoothstep(27, 36, absX));
+        (1 - smoothstep(34, 48, absX));
       workColor.lerp(cRoad, roadStrip * 0.72);
 
       // Wet shoreline darkening near & below water surface
@@ -435,9 +435,9 @@ export function Terrain({
     const halfGap = spec.gapWidth * 0.5;
     const normal = new THREE.Vector3();
 
-    for (let attempt = 0; attempt < 260 && matrices.length < 76; attempt++) {
+    for (let attempt = 0; attempt < 320 && matrices.length < 96; attempt++) {
       const side = rand() > 0.5 ? 1 : -1;
-      const z = (rand() * 2 - 1) * 52;
+      const z = (rand() * 2 - 1) * 66;
       // Avoid blocking the central bridge deck corridor
       if (Math.abs(z) < 3.6) continue;
 
@@ -485,7 +485,7 @@ export function Terrain({
 
   // Build distant mountain ridge ring for sweeping cinematic horizon depth
   const horizonRidgeGeom = useMemo(() => {
-    const geom = new THREE.CylinderGeometry(118, 134, 28, 64, 3, true);
+    const geom = new THREE.CylinderGeometry(148, 168, 34, 64, 3, true);
     const pos = geom.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const vx = pos.getX(i);
@@ -504,6 +504,64 @@ export function Terrain({
     geom.computeVertexNormals();
     return geom;
   }, [theme.seed, theme.id]);
+
+  const landmarkRef = useRef<THREE.InstancedMesh>(null);
+
+  // Biome-distinct geological formations (basalt canyon mesas, alpine spires, coastal sea stacks)
+  const landmarkMatrices = useMemo(() => {
+    const rand = mulberry32(theme.seed + 1993);
+    const arr: { m: THREE.Matrix4; c: THREE.Color }[] = [];
+    const dummy = new THREE.Object3D();
+    const halfGap = spec.gapWidth * 0.5;
+    const baseC = new THREE.Color(theme.terrain.cliffDarkColor);
+    const tipC = new THREE.Color(
+      theme.id === 'mountain-pass'
+        ? theme.terrain.snowColor
+        : theme.terrain.cliffLightColor
+    );
+
+    const count = theme.id === 'foothills' ? 12 : 22;
+    for (let i = 0; i < count * 3 && arr.length < count; i++) {
+      const z = (rand() > 0.5 ? 1 : -1) * (10 + rand() * 52);
+      const inChannel = theme.id === 'storm-coast' || theme.id === 'river-gorge';
+      const x = inChannel && rand() > 0.45
+        ? (rand() * 2 - 1) * Math.max(2, halfGap - 2.5)
+        : (rand() > 0.5 ? 1 : -1) * (halfGap + 6 + rand() * 26);
+
+      const baseY = sampleTerrainHeight(x, z, spec, theme);
+      const h =
+        theme.id === 'mountain-pass'
+          ? 7 + rand() * 11
+          : theme.id === 'storm-coast'
+            ? 5 + rand() * 9
+            : theme.id === 'river-gorge'
+              ? 4 + rand() * 7
+              : 2.2 + rand() * 3.2;
+      const r = theme.id === 'mountain-pass' ? 2.2 + rand() * 2.4 : 1.6 + rand() * 2.5;
+
+      dummy.position.set(x, Math.max(baseY, spec.waterY - 1.5) + h * 0.35, z);
+      dummy.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
+      dummy.scale.set(r, h, r * (0.7 + rand() * 0.5));
+      dummy.updateMatrix();
+      arr.push({
+        m: dummy.matrix.clone(),
+        c: baseC.clone().lerp(tipC, rand() * 0.65),
+      });
+    }
+    return arr;
+  }, [spec, theme]);
+
+  useLayoutEffect(() => {
+    const mesh = landmarkRef.current;
+    if (!mesh || landmarkMatrices.length === 0) return;
+    for (let i = 0; i < landmarkMatrices.length; i++) {
+      mesh.setMatrixAt(i, landmarkMatrices[i].m);
+      mesh.setColorAt(i, landmarkMatrices[i].c);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [landmarkMatrices]);
 
   return (
     <group>
@@ -554,6 +612,31 @@ export function Terrain({
             aoMap={cliffPBR.aoMap}
             roughness={0.9}
             metalness={0.03}
+          />
+        </instancedMesh>
+      )}
+
+      {/* Biome-specific cliff spires, basalt pillars, & coastal sea stacks */}
+      {landmarkMatrices.length > 0 && (
+        <instancedMesh
+          key={`landmarks-${theme.id}-${landmarkMatrices.length}`}
+          ref={landmarkRef}
+          args={[undefined, undefined, landmarkMatrices.length]}
+          castShadow={shadowsEnabled}
+          receiveShadow={shadowsEnabled}
+          frustumCulled
+        >
+          {theme.id === 'mountain-pass' ? (
+            <coneGeometry args={[1, 1, 6]} />
+          ) : (
+            <cylinderGeometry args={[0.72, 1.05, 1, 7]} />
+          )}
+          <meshStandardMaterial
+            map={cliffPBR.map}
+            normalMap={cliffPBR.normalMap}
+            roughnessMap={cliffPBR.roughnessMap}
+            roughness={0.92}
+            metalness={0.04}
           />
         </instancedMesh>
       )}

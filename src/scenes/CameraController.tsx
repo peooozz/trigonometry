@@ -164,9 +164,9 @@ export function CameraController({
     }
 
     // Clamp target within the playable valley bounds and above water
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -42, 42);
-    controls.target.y = THREE.MathUtils.clamp(controls.target.y, spec.waterY + 1.0, 22);
-    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -24, 24);
+    controls.target.x = THREE.MathUtils.clamp(controls.target.x, -60, 60);
+    controls.target.y = THREE.MathUtils.clamp(controls.target.y, spec.waterY + 1.0, 26);
+    controls.target.z = THREE.MathUtils.clamp(controls.target.z, -32, 32);
 
     // Prevent camera from dipping below water or terrain floor
     if (camera.position.y < spec.waterY + 1.3) {
@@ -191,7 +191,7 @@ export function CameraController({
       panSpeed={0.85}
       zoomSpeed={0.95}
       minDistance={7}
-      maxDistance={72}
+      maxDistance={115}
       minPolarAngle={0.14}
       maxPolarAngle={Math.PI * 0.485}
       autoRotate={autoRotateSpeed > 0 && !userInteracting.current && !isTransitioning.current}

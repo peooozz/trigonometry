@@ -14,12 +14,12 @@ import {
 } from 'lucide-react';
 import {
   ELEVENLABS_VOICES,
-  getSelectedVoiceId,
-  setSelectedVoiceId,
   speakWithElevenLabs,
   stopVoice,
+  useVoiceStore,
   type VoiceStatus,
 } from '../audio/elevenLabsVoice';
+import { soundEngine } from '../audio/soundEngine';
 import { GAME_LEVELS } from '../game/levels';
 import { useBridgeStore } from '../store/bridgeStore';
 import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
@@ -34,8 +34,8 @@ type GuideTab = 'triangle' | 'circle' | 'forces' | 'cables' | 'quiz';
 const TABS: { id: GuideTab; label: string; levelId: string }[] = [
   { id: 'triangle', label: 'P · B · H', levelId: 'level-1' },
   { id: 'circle', label: 'Circle & Wave', levelId: 'level-1' },
-  { id: 'forces', label: 'Force Split', levelId: 'level-4' },
-  { id: 'cables', label: 'Cables', levelId: 'level-5' },
+  { id: 'forces', label: 'Force Split', levelId: 'level-5' },
+  { id: 'cables', label: 'Cables', levelId: 'level-8' },
   { id: 'quiz', label: 'Quick Quiz', levelId: 'level-9' },
 ];
 
@@ -140,8 +140,9 @@ export function TrigGuideModal() {
   const [quizIdx, setQuizIdx] = useState(0);
   const [chosenQuizOpt, setChosenQuizOpt] = useState<number | null>(null);
 
-  // ElevenLabs Voice state
-  const [voiceId, setVoiceIdState] = useState(() => getSelectedVoiceId());
+  // ElevenLabs Girl Voice state synced with global store
+  const voiceId = useVoiceStore((s) => s.voiceId);
+  const setVoiceIdState = useVoiceStore((s) => s.setVoiceId);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
   const [voiceDetail, setVoiceDetail] = useState<string>('');
   const [autoSpeak, setAutoSpeak] = useState(false);
@@ -282,6 +283,8 @@ export function TrigGuideModal() {
     })
     .join(' ');
 
+  const activeVoiceName =
+    ELEVENLABS_VOICES.find((v) => v.id === voiceId)?.name ?? ELEVENLABS_VOICES[0].name;
   const isBusyVoice =
     voiceStatus === 'loading' || voiceStatus === 'speaking' || voiceStatus === 'fallback';
 
@@ -296,10 +299,10 @@ export function TrigGuideModal() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold tracking-tight">
-              Interactive Trigonometry Lab
+              Trig Lab
             </h2>
             <p className="text-xs text-stone-400">
-              Visual Class 9–12 sandbox with AI Voice Teacher explanations.
+              Interactive Visual Sandbox
             </p>
           </div>
           <button
@@ -314,16 +317,21 @@ export function TrigGuideModal() {
           </button>
         </div>
 
-        {/* ElevenLabs AI Voice Teacher Bar */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#D99B26]/30 bg-black/40 px-3.5 py-2.5">
+        {/* ElevenLabs Girl Voice Teacher Bar */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pink-400/35 bg-gradient-to-r from-pink-500/10 via-black/40 to-amber-500/10 px-3.5 py-2.5">
           <div className="flex items-center gap-2.5">
-            <button
+            <motion.button
+              whileHover={{ scale: 1.06, y: -1 }}
+              whileTap={{ scale: 0.94 }}
               type="button"
-              onClick={() => handleSpeak()}
-              className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              onClick={() => {
+                soundEngine.playPop(640);
+                handleSpeak();
+              }}
+              className={`flex items-center gap-1.5 rounded-full border-b-2 px-4 py-1.5 text-xs font-extrabold transition ${
                 isBusyVoice
-                  ? 'bg-[#E05A47] text-white'
-                  : 'bg-[#D99B26] text-[#14171C] hover:bg-[#E5AA38]'
+                  ? 'border-rose-800 bg-[#E05A47] text-white'
+                  : 'border-pink-700 bg-gradient-to-r from-[#EC4899] to-[#D99B26] text-white shadow-md'
               }`}
             >
               {voiceStatus === 'loading' ? (
@@ -337,14 +345,13 @@ export function TrigGuideModal() {
                 {voiceStatus === 'loading'
                   ? 'Speaking...'
                   : isBusyVoice
-                    ? 'Stop Voice'
-                    : 'Explain Aloud'}
+                    ? `Stop ${activeVoiceName}`
+                    : `Ask ${activeVoiceName} to Explain`}
               </span>
-            </button>
+            </motion.button>
 
-            {/* Animated waveform bars while speaking */}
             {isBusyVoice && (
-              <div className="flex items-end gap-0.5 h-4">
+              <div className="flex h-4 items-end gap-0.5">
                 {[0.5, 1, 0.7, 0.9, 0.6].map((h, idx) => (
                   <motion.span
                     key={idx}
@@ -354,14 +361,14 @@ export function TrigGuideModal() {
                       duration: 0.6,
                       delay: idx * 0.1,
                     }}
-                    className="h-3.5 w-1 origin-bottom rounded-full bg-[#2E9E78]"
+                    className="h-3.5 w-1 origin-bottom rounded-full bg-[#EC4899]"
                   />
                 ))}
               </div>
             )}
 
-            <span className="text-[11px] text-stone-300">
-              {voiceDetail || 'ElevenLabs Teacher Voice'}
+            <span className="text-[11px] font-medium text-stone-300">
+              {voiceDetail || `${activeVoiceName} · Voice Guide Ready`}
             </span>
           </div>
 
@@ -371,7 +378,6 @@ export function TrigGuideModal() {
               value={voiceId}
               onChange={(e) => {
                 setVoiceIdState(e.target.value);
-                setSelectedVoiceId(e.target.value);
               }}
               className="rounded-lg border border-white/10 bg-[#14171C] px-2 py-1 text-[11px] text-stone-200 focus:outline-none"
             >
@@ -387,28 +393,33 @@ export function TrigGuideModal() {
                 type="checkbox"
                 checked={autoSpeak}
                 onChange={(e) => setAutoSpeak(e.target.checked)}
-                className="accent-[#D99B26]"
+                className="accent-[#EC4899]"
               />
               Auto-Voice
             </label>
           </div>
         </div>
 
-        {/* 5 Interactive Tabs */}
-        <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl bg-black/35 p-1 sm:grid-cols-5">
+        {/* 5 Bouncy Interactive Tabs */}
+        <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/35 p-1.5 sm:grid-cols-5">
           {TABS.map((t) => (
-            <button
+            <motion.button
               key={t.id}
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.96 }}
               type="button"
-              onClick={() => setTab(t.id)}
-              className={`rounded-xl py-2 text-[11px] font-semibold transition ${
+              onClick={() => {
+                soundEngine.playPop(590);
+                setTab(t.id);
+              }}
+              className={`rounded-xl py-2 text-[11px] font-bold transition ${
                 tab === t.id
-                  ? 'bg-[#F4F1EA] text-[#14171C]'
-                  : 'text-stone-400 hover:text-white'
+                  ? 'bg-[#F4F1EA] text-[#14171C] shadow'
+                  : 'text-stone-300 hover:bg-white/10 hover:text-white'
               }`}
             >
               {t.label}
-            </button>
+            </motion.button>
           ))}
         </div>
 
@@ -524,7 +535,7 @@ export function TrigGuideModal() {
               <div className="space-y-2.5">
                 <div className="rounded-xl bg-black/35 p-3">
                   <div className="mb-1 text-[11px] font-semibold text-[#D99B26]">
-                    How a Circle Builds an Arch Bridge
+                    Sine Arch Curve
                   </div>
                   <KaTeXMath
                     latex={`y = 4\\sin(${waveDeg}^\\circ) = ${(4 * Math.sin(waveRad)).toFixed(2)}\\text{ m}`}
@@ -532,15 +543,12 @@ export function TrigGuideModal() {
                 </div>
                 <div className="rounded-xl bg-black/35 p-3">
                   <div className="mb-1 text-[11px] font-semibold text-[#2E9E78]">
-                    Radian Conversion (Class 11–12)
+                    Radians
                   </div>
                   <KaTeXMath
                     latex={`${waveDeg}^\\circ = ${((waveDeg / 180) * Math.PI).toFixed(2)}\\text{ rad}`}
                   />
                 </div>
-                <p className="text-xs leading-relaxed text-stone-300">
-                  As θ turns from 0° to 180° around the circle, sin θ rises smoothly from 0 → 1 → 0 — creating the exact curve you type in the Equation Box!
-                </p>
               </div>
 
               <button
@@ -830,93 +838,118 @@ export function TrigGuideModal() {
             <div className="flex flex-col justify-between space-y-3">
               {tab === 'triangle' && (
                 <div className="space-y-2">
-                  <div className="rounded-xl bg-black/35 p-2.5">
-                    <div className="mb-0.5 text-[11px] font-semibold text-[#E07B39]">
-                      Height P = H · sin θ
+                  <div className="rounded-xl border border-[#E07B39]/30 bg-[#E07B39]/10 p-2.5">
+                    <div className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-[#FDBA74]">
+                      <span>Height P (Goes UP ↑)</span>
+                      <span className="font-mono text-[10px]">sin = Height ÷ Beam</span>
                     </div>
                     <KaTeXMath
                       latex={`\\sin(${angleDeg}^\\circ) = ${exact ? `${exact.sin} = ` : ''}\\frac{${perpP.toFixed(1)}}{${beamLen}} = ${Math.sin(rad).toFixed(2)}`}
                     />
                   </div>
-                  <div className="rounded-xl bg-black/35 p-2.5">
-                    <div className="mb-0.5 text-[11px] font-semibold text-[#2E9E78]">
-                      Base B = H · cos θ
+                  <div className="rounded-xl border border-[#2E9E78]/30 bg-[#2E9E78]/10 p-2.5">
+                    <div className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-[#6EE7B7]">
+                      <span>Base B (Goes ACROSS →)</span>
+                      <span className="font-mono text-[10px]">cos = Across ÷ Beam</span>
                     </div>
                     <KaTeXMath
                       latex={`\\cos(${angleDeg}^\\circ) = ${exact ? `${exact.cos} = ` : ''}\\frac{${baseB.toFixed(1)}}{${beamLen}} = ${Math.cos(rad).toFixed(2)}`}
                     />
                   </div>
-                  <div className="rounded-xl bg-black/35 p-2.5">
-                    <div className="mb-0.5 text-[11px] font-semibold text-[#D99B26]">
-                      Slope tan θ = P / B
+                  <div className="rounded-xl border border-[#D99B26]/30 bg-[#D99B26]/10 p-2.5">
+                    <div className="mb-0.5 flex items-center justify-between text-[11px] font-bold text-[#FCD34D]">
+                      <span>Steepness tan θ</span>
+                      <span className="font-mono text-[10px]">tan = Height ÷ Across</span>
                     </div>
                     <KaTeXMath
                       latex={`\\tan(${angleDeg}^\\circ) = ${exact ? `${exact.tan} = ` : ''}${Math.tan(rad).toFixed(2)}`}
                     />
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-stone-300">
-                    <strong className="text-[#D99B26]">Memory Rule:</strong> Pandit Badri Prasad / Har Har Bole →{' '}
-                    <span className="font-mono">sin = P/H, cos = B/H, tan = P/B</span>
+                  <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 font-mono text-[11px] text-stone-200">
+                    Reach: <span className="text-[#6EE7B7]">{baseB.toFixed(1)}m</span> across ·{' '}
+                    <span className="text-[#FDBA74]">{perpP.toFixed(1)}m</span> up
                   </div>
                 </div>
               )}
 
               {tab === 'forces' && (
                 <div className="space-y-2.5">
-                  <div className="rounded-xl bg-black/35 p-3">
-                    <div className="mb-1 text-[11px] font-semibold text-[#E07B39]">
-                      Vertical Load Carried
+                  <div className="rounded-xl border border-[#E07B39]/30 bg-[#E07B39]/10 p-3">
+                    <div className="mb-1 text-[11px] font-bold text-[#FDBA74]">
+                      UP Lift Force (Holds Truck Weight!)
                     </div>
                     <KaTeXMath
                       latex={`F_y = F\\sin(${angleDeg}^\\circ) = ${(100 * Math.sin(rad)).toFixed(1)}\\text{ kN}`}
                     />
                   </div>
-                  <div className="rounded-xl bg-black/35 p-3">
-                    <div className="mb-1 text-[11px] font-semibold text-[#2E9E78]">
-                      Horizontal Push
+                  <div className="rounded-xl border border-[#2E9E78]/30 bg-[#2E9E78]/10 p-3">
+                    <div className="mb-1 text-[11px] font-bold text-[#6EE7B7]">
+                      SIDE Push Force (Squeezes Cliffs)
                     </div>
                     <KaTeXMath
                       latex={`F_x = F\\cos(${angleDeg}^\\circ) = ${(100 * Math.cos(rad)).toFixed(1)}\\text{ kN}`}
                     />
                   </div>
                   <div
-                    className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                    className={`rounded-xl px-3 py-2 text-xs font-semibold ${
                       angleDeg < 25
                         ? 'bg-[#E05A47]/20 text-[#FCA5A5]'
                         : 'bg-[#2E9E78]/20 text-[#6EE7B7]'
                     }`}
                   >
-                    {angleDeg < 25
-                      ? 'Warning: Angle below 25°! Very small sin θ makes beam compression spike.'
-                      : 'Strong angle! Healthy sin θ lifts bridge load cleanly.'}
+                    {angleDeg < 25 ? 'Too flat (<25°) — high overload risk' : 'Strong angle — safe vertical lift'}
                   </div>
                 </div>
               )}
 
               {tab === 'cables' && (
                 <div className="space-y-2.5">
-                  <div className="rounded-xl bg-black/35 p-3">
-                    <div className="mb-1 text-[11px] font-semibold text-[#2E9E78]">
-                      Cable Tension (100 kN Deck)
+                  <div className="rounded-xl border border-[#2E9E78]/30 bg-[#2E9E78]/10 p-3">
+                    <div className="mb-1 text-[11px] font-bold text-[#6EE7B7]">
+                      Cable Pull Force (100 kN Deck)
                     </div>
                     <KaTeXMath
                       latex={`T = \\frac{W}{2\\sin(${angleDeg}^\\circ)} = ${cableT.toFixed(1)}\\text{ kN}`}
                     />
                   </div>
-                  <p className="text-xs text-stone-400">
-                    Try θ = 15° vs 45°: taller pylons give steeper cables and prevent snapping under heavy trucks!
+                  {/* Visual Cable Strain Meter */}
+                  <div className="rounded-xl bg-black/35 p-3">
+                    <div className="mb-1 flex justify-between text-[11px]">
+                      <span className="text-stone-400">Cable Strain</span>
+                      <span className="font-mono font-bold text-[#FCD34D]">
+                        {cableT > 130 ? 'High!' : cableT > 80 ? 'Medium' : 'Relaxed'}
+                      </span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.min(100, (cableT / 200) * 100)}%`,
+                          backgroundColor:
+                            cableT > 130 ? '#E05A47' : cableT > 80 ? '#D99B26' : '#2E9E78',
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-stone-300">
+                    Try sliding θ from 15° up to 60°: taller towers cut cable tension dramatically!
                   </p>
                 </div>
               )}
 
-              <button
+              <motion.button
+                whileHover={{ scale: 1.03, y: -1 }}
+                whileTap={{ scale: 0.96 }}
                 type="button"
-                onClick={tryInLab}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F4F1EA] py-3 text-xs font-bold text-[#14171C] transition hover:bg-white"
+                onClick={() => {
+                  soundEngine.playPop(680);
+                  tryInLab();
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-stone-400 bg-[#F4F1EA] py-3 text-xs font-extrabold text-[#14171C] transition hover:bg-white"
               >
                 <span>Play Level {targetLevel.number}: {targetLevel.title}</span>
                 <ArrowRight className="h-4 w-4" />
-              </button>
+              </motion.button>
             </div>
           </div>
         )}

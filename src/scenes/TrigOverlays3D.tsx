@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Html, Line } from '@react-three/drei';
+import { Line } from '@react-three/drei';
+import { LabelSprite3D } from './LabelSprite3D';
 import { useBridgeStore } from '../store/bridgeStore';
 import { useNavigationStore } from '../store/navigationStore';
 import { computeBeamTrig, degToRad } from '../utils/trigHelpers';
@@ -208,11 +209,15 @@ export function TrigOverlays3D() {
                 opacity={tick.major ? 0.72 : 0.4}
               />
               {tick.deg % 45 === 0 && (
-                <Html position={tick.labelPos} center>
-                  <span className="pointer-events-none select-none font-mono text-[10px] font-semibold text-amber-200/80 drop-shadow">
-                    {tick.deg}°
-                  </span>
-                </Html>
+                <LabelSprite3D
+                  position={tick.labelPos}
+                  text={`${tick.deg}°`}
+                  color="#FDE68A"
+                  borderColor="rgba(217, 155, 38, 0.3)"
+                  bgColor="rgba(15, 18, 22, 0.72)"
+                  fontSizePx={22}
+                  worldHeight={0.42}
+                />
               )}
             </group>
           ))}
@@ -246,18 +251,17 @@ export function TrigOverlays3D() {
                 dashSize={0.28}
                 gapSize={0.16}
               />
-              <Html
+              <LabelSprite3D
                 position={[
                   (activeTriangle.x1 + activeTriangle.x2) * 0.5,
                   activeTriangle.y1 + (trig.dy >= 0 ? -0.48 : 0.48),
                   OVERLAY_Z,
                 ]}
-                center
-              >
-                <div className="pointer-events-none select-none whitespace-nowrap rounded-md border border-emerald-400/40 bg-[#14171C]/90 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 shadow">
-                  Base (B) = {trig.adjacent.toFixed(2)}m
-                </div>
-              </Html>
+                text={`B = ${trig.adjacent.toFixed(1)}m`}
+                color="#6EE7B7"
+                borderColor="rgba(52, 211, 153, 0.5)"
+                worldHeight={0.48}
+              />
             </>
           )}
 
@@ -275,18 +279,17 @@ export function TrigOverlays3D() {
                 dashSize={0.28}
                 gapSize={0.16}
               />
-              <Html
+              <LabelSprite3D
                 position={[
                   activeTriangle.x2 + (trig.dx >= 0 ? 0.95 : -0.95),
                   (activeTriangle.y1 + activeTriangle.y2) * 0.5,
                   OVERLAY_Z,
                 ]}
-                center
-              >
-                <div className="pointer-events-none select-none whitespace-nowrap rounded-md border border-amber-400/40 bg-[#14171C]/90 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-300 shadow">
-                  Perp (P) = {trig.opposite.toFixed(2)}m
-                </div>
-              </Html>
+                text={`P = ${trig.opposite.toFixed(1)}m`}
+                color="#FCD34D"
+                borderColor="rgba(251, 191, 36, 0.5)"
+                worldHeight={0.48}
+              />
             </>
           )}
 
@@ -316,18 +319,17 @@ export function TrigOverlays3D() {
           )}
 
           {/* Hypotenuse L label */}
-          <Html
+          <LabelSprite3D
             position={[
               (activeTriangle.x1 + activeTriangle.x2) * 0.5,
               (activeTriangle.y1 + activeTriangle.y2) * 0.5 + 0.38,
               OVERLAY_Z,
             ]}
-            center
-          >
-            <div className="pointer-events-none select-none whitespace-nowrap rounded-md border border-blue-400/45 bg-[#14171C]/92 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-blue-200 shadow">
-              Hyp (H) = {trig.length.toFixed(2)}m
-            </div>
-          </Html>
+            text={`H = ${trig.length.toFixed(1)}m`}
+            color="#BFDBFE"
+            borderColor="rgba(96, 165, 250, 0.5)"
+            worldHeight={0.48}
+          />
 
           {/* Angle arc + theta badge */}
           {angleArcPoints && (
@@ -337,11 +339,13 @@ export function TrigOverlays3D() {
                 color="#FBBF24"
                 lineWidth={2}
               />
-              <Html position={angleArcPoints.labelPos} center>
-                <div className="pointer-events-none select-none whitespace-nowrap rounded-full border border-amber-400/50 bg-[#14171C]/95 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-300 shadow">
-                  θ {trig.acuteAngleDeg.toFixed(1)}°
-                </div>
-              </Html>
+              <LabelSprite3D
+                position={angleArcPoints.labelPos}
+                text={`θ ${trig.acuteAngleDeg.toFixed(1)}°`}
+                color="#FCD34D"
+                borderColor="rgba(251, 191, 36, 0.6)"
+                worldHeight={0.46}
+              />
             </>
           )}
         </group>

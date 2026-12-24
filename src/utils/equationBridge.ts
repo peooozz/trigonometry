@@ -252,7 +252,7 @@ export function sampleBridgeEquation(
         unit
       );
       const baseDeckY = spec.leftAnchorY + (spec.rightAnchorY - spec.leftAnchorY) * t;
-      const clampedOffset = Math.max(-5.5, Math.min(9.5, yOffset));
+      const clampedOffset = Math.max(-6.5, Math.min(14.5, yOffset));
       points.push({
         t,
         x: Math.round(x * 100) / 100,

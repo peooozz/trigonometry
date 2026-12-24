@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, FunctionSquare, Sparkles, X } from 'lucide-react';
-import { GAME_LEVELS } from '../game/levels';
+import { Eye, EyeOff, FunctionSquare, RotateCcw, Sparkles, X } from 'lucide-react';
+import { soundEngine } from '../audio/soundEngine';
+import { narrateIfEnabled } from '../audio/elevenLabsVoice';
+import { GAME_LEVELS, type EquationPuzzlePartSlot, type PuzzleChip } from '../game/levels';
 import { useBridgeStore } from '../store/bridgeStore';
 import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
 import { useNavigationStore } from '../store/navigationStore';
@@ -9,6 +11,10 @@ import { useSimulationStore } from '../store/simulationStore';
 import { sampleBridgeEquation, type AngleUnit } from '../utils/equationBridge';
 
 const TRIG_CHIPS = ['sin(', 'cos(', 'tan(', 't', 'theta', '*'];
+
+function resolveTemplateFormula(template: string, values: Record<string, string>): string {
+  return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key: string) => values[key] ?? '');
+}
 
 export function EquationBuilderBox() {
   const activeView = useNavigationStore((s) => s.activeView);
@@ -27,41 +33,67 @@ export function EquationBuilderBox() {
   const setEquationUnit = useBridgeStore((s) => s.setEquationUnit);
   const setEquationBays = useBridgeStore((s) => s.setEquationBays);
   const setActiveMaterial = useBridgeStore((s) => s.setActiveMaterial);
-  const buildFromEquation = useBridgeStore((s) => s.buildFromEquation);
 
   const worldId = useGraphicsStore((s) => s.worldId);
   const previewGapWidth = useGraphicsStore((s) => s.previewGapWidth);
   const previewRightOffsetY = useGraphicsStore((s) => s.previewRightOffsetY);
 
+  const activeLevel =
+    GAME_LEVELS.find((l) => l.id === activeLevelId) ?? GAME_LEVELS[1];
+  const puzzle = activeLevel.puzzle ?? null;
+
+  const [mode, setMode] = useState<'puzzle' | 'type'>(puzzle ? 'puzzle' : 'type');
+  const [slotValues, setSlotValues] = useState<Record<string, string>>({});
+  const [dragOverSlot, setDragOverSlot] = useState<string | null>(null);
+  const [draggingChip, setDraggingChip] = useState<PuzzleChip | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [exactRevealed, setExactRevealed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Re-hide exact equation whenever switching levels
+  // Reset puzzle blanks & mode when switching levels
   useEffect(() => {
     setExactRevealed(false);
     setSubmitError(null);
-  }, [activeLevelId]);
-
-  const activeLevel =
-    GAME_LEVELS.find((l) => l.id === activeLevelId) ?? GAME_LEVELS[1];
+    setSlotValues({});
+    setDragOverSlot(null);
+    setMode(activeLevel.puzzle ? 'puzzle' : 'type');
+  }, [activeLevelId, activeLevel.puzzle]);
 
   const spec = useMemo(
     () => getActiveTerrainSpec(previewGapWidth, previewRightOffsetY, worldId),
     [previewGapWidth, previewRightOffsetY, worldId]
   );
 
-  const hasText = equationText.trim().length > 0;
+  const puzzleSlots = useMemo(() => {
+    if (!puzzle) return [];
+    return puzzle.parts.filter(
+      (p): p is EquationPuzzlePartSlot => typeof p !== 'string'
+    );
+  }, [puzzle]);
+
+  const allSlotsFilled =
+    Boolean(puzzle) &&
+    puzzleSlots.length > 0 &&
+    puzzleSlots.every((slot) => Boolean(slotValues[slot.slotId]));
+
+  const effectiveEquationText =
+    mode === 'puzzle' && puzzle
+      ? allSlotsFilled
+        ? resolveTemplateFormula(puzzle.formulaTemplate, slotValues)
+        : ''
+      : equationText;
+
+  const hasText = effectiveEquationText.trim().length > 0;
 
   const preview = useMemo(() => {
     if (!hasText) return { points: [], error: null };
     return sampleBridgeEquation(
-      equationText,
+      effectiveEquationText,
       spec,
       equationUnit,
       Math.max(12, equationBays * 2)
     );
-  }, [hasText, equationText, spec, equationUnit, equationBays]);
+  }, [hasText, effectiveEquationText, spec, equationUnit, equationBays]);
 
   // Yield right slot if user clicked a beam or joint to inspect
   if (
@@ -74,18 +106,88 @@ export function EquationBuilderBox() {
     return null;
   }
 
+  const applySlotValuesAndAutoBuild = (nextValues: Record<string, string>) => {
+    if (!puzzle) return;
+    setSlotValues(nextValues);
+    setSubmitError(null);
+    const complete = puzzleSlots.every((s) => Boolean(nextValues[s.slotId]));
+    if (complete) {
+      soundEngine.playDrop();
+      const expr = resolveTemplateFormula(puzzle.formulaTemplate, nextValues);
+      setEquationText(expr);
+      const err = useBridgeStore.getState().buildFromEquation(spec);
+      setSubmitError(err);
+      if (!err) {
+        const matchedExact = puzzleSlots.every(
+          (s) => nextValues[s.slotId] === puzzle.solutionValues[s.slotId]
+        );
+        if (matchedExact) {
+          narrateIfEnabled('Awesome! Your bridge arch is built! Click Drive to test it!');
+        } else if (nextValues.fn === 'cos') {
+          narrateIfEnabled(
+            'Ooh, look at cosine! Cosine starts high instead of zero on the cliff. Try sine so it meets both cliffs!'
+          );
+        }
+      }
+    } else {
+      soundEngine.playPop(640);
+    }
+  };
+
+  const handleDropOnSlot = (slot: EquationPuzzlePartSlot, rawChip?: PuzzleChip) => {
+    const chip = rawChip ?? draggingChip;
+    setDragOverSlot(null);
+    setDraggingChip(null);
+    if (!chip) return;
+    // Allow matching kind, or snap cleanly if user dropped on compatible blank
+    if (chip.kind !== slot.kind) {
+      // Find first empty matching slot instead so kids never get frustrated
+      const match = puzzleSlots.find((s) => s.kind === chip.kind);
+      if (match) {
+        applySlotValuesAndAutoBuild({ ...slotValues, [match.slotId]: chip.value });
+      }
+      return;
+    }
+    applySlotValuesAndAutoBuild({ ...slotValues, [slot.slotId]: chip.value });
+  };
+
+  const handleTapChip = (chip: PuzzleChip) => {
+    if (!puzzle) return;
+    // Fill first empty matching slot, or replace matching slot directly
+    const emptyMatch = puzzleSlots.find(
+      (s) => s.kind === chip.kind && !slotValues[s.slotId]
+    );
+    const targetSlot = emptyMatch ?? puzzleSlots.find((s) => s.kind === chip.kind);
+    if (!targetSlot) return;
+    applySlotValuesAndAutoBuild({ ...slotValues, [targetSlot.slotId]: chip.value });
+  };
+
+  const clearSlot = (slotId: string) => {
+    const next = { ...slotValues };
+    delete next[slotId];
+    setSlotValues(next);
+    setSubmitError(null);
+  };
+
   const handleBuild = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!hasText) {
-      setSubmitError('Type a trigonometry formula first (or reveal the exact equation below).');
+      setSubmitError(
+        mode === 'puzzle'
+          ? 'Drag colorful tiles into every blank above!'
+          : 'Type a trigonometry formula first (or reveal the exact equation below).'
+      );
       return;
     }
-    const err = buildFromEquation(spec);
+    setEquationText(effectiveEquationText);
+    const err = useBridgeStore.getState().buildFromEquation(spec);
     setSubmitError(err);
   };
 
   const insertChip = (chip: string) => {
-    const next = equationText ? `${equationText}${equationText.endsWith(' ') || equationText.endsWith('(') ? '' : ' '}${chip}` : chip;
+    const next = equationText
+      ? `${equationText}${equationText.endsWith(' ') || equationText.endsWith('(') ? '' : ' '}${chip}`
+      : chip;
     setEquationText(next);
     setSubmitError(null);
     inputRef.current?.focus();
@@ -96,6 +198,9 @@ export function EquationBuilderBox() {
     setEquationUnit(activeLevel.exactEquationUnit);
     setEquationBays(activeLevel.exactEquationBays);
     setActiveMaterial(activeLevel.exactEquationMaterial);
+    if (puzzle) {
+      setSlotValues({ ...puzzle.solutionValues });
+    }
     const err = useBridgeStore.getState().buildFromEquation(spec);
     setSubmitError(err);
   };
@@ -103,11 +208,15 @@ export function EquationBuilderBox() {
   const svgWidth = 252;
   const svgHeight = 82;
   const padX = 16;
-  const baseLineY = 58;
   const halfGap = spec.gapWidth * 0.5;
 
+  const minY = Math.min(0, spec.rightAnchorY, ...preview.points.map((pt) => pt.y));
+  const maxY = Math.max(4, spec.rightAnchorY, ...preview.points.map((pt) => pt.y));
+  const spanY = Math.max(5, maxY - minY);
+  const scaleY = 58 / spanY;
+  const baseLineY = 12 + maxY * scaleY;
   const mapX = (wx: number) => padX + ((wx + halfGap) / spec.gapWidth) * (svgWidth - padX * 2);
-  const mapY = (wy: number) => baseLineY - wy * 5.0;
+  const mapY = (wy: number) => baseLineY - wy * scaleY;
 
   const curvePath = preview.points
     .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${mapX(pt.x).toFixed(1)} ${mapY(pt.y).toFixed(1)}`)
@@ -117,153 +226,320 @@ export function EquationBuilderBox() {
     <motion.aside
       initial={{ opacity: 0, x: 14 }}
       animate={{ opacity: 1, x: 0 }}
-      className="studio-panel pointer-events-auto fixed top-20 right-4 z-20 w-80 rounded-2xl p-4 text-xs text-[#F4F1EA]"
+      className="studio-panel pointer-events-auto fixed top-20 right-4 z-20 w-72 rounded-2xl p-3.5 text-xs text-[#F4F1EA]"
     >
       <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
         <div className="flex items-center gap-1.5 font-bold">
           <FunctionSquare className="h-4 w-4 text-[#D99B26]" />
-          <span>Equation Bridge</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setEquationBoxOpen(false)}
-          aria-label="Close equation box"
-          className="rounded-lg p-1 text-stone-400 hover:bg-white/10 hover:text-white"
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      {/* Editable Trigonometry Input */}
-      <form onSubmit={handleBuild} className="space-y-2.5">
-        <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/45 px-3 py-2 focus-within:border-[#D99B26]">
-          <span className="font-mono font-bold text-[#D99B26]">y =</span>
-          <input
-            ref={inputRef}
-            type="text"
-            aria-label="Editable bridge trigonometry equation"
-            value={equationText}
-            onChange={(e) => {
-              setEquationText(e.target.value);
-              setSubmitError(null);
-            }}
-            placeholder="A * sin(180 * t)"
-            className="w-full bg-transparent font-mono text-xs text-[#F4F1EA] placeholder:text-stone-500 focus:outline-none"
-          />
+          <span>Equation</span>
         </div>
 
-        {/* Quick Trig Symbol Chips + DEG/RAD */}
-        <div className="flex items-center justify-between gap-1">
-          <div className="flex flex-wrap gap-1">
-            {TRIG_CHIPS.map((chip) => (
+        <div className="flex items-center gap-1">
+          {puzzle && (
+            <div className="flex rounded-lg bg-black/40 p-0.5 text-[10px]">
               <button
-                key={chip}
                 type="button"
-                onClick={() => insertChip(chip)}
-                className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-stone-200 transition hover:bg-white/20"
-              >
-                {chip}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-0.5 rounded-md bg-black/35 p-0.5">
-            {(['deg', 'rad'] as AngleUnit[]).map((u) => (
-              <button
-                key={u}
-                type="button"
-                onClick={() => setEquationUnit(u)}
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition ${
-                  equationUnit === u
-                    ? 'bg-[#D99B26] font-bold text-[#14171C]'
+                onClick={() => setMode('puzzle')}
+                className={`rounded-md px-2 py-0.5 font-bold transition ${
+                  mode === 'puzzle'
+                    ? 'bg-[#D99B26] text-[#14171C]'
                     : 'text-stone-400 hover:text-white'
                 }`}
               >
-                {u}
+                Drag
               </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Live Curve Preview */}
-        <div className="rounded-xl border border-white/10 bg-[#0D1014] p-2">
-          <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="h-20 w-full">
-            <line
-              x1={padX}
-              y1={baseLineY}
-              x2={svgWidth - padX}
-              y2={mapY(spec.rightAnchorY)}
-              stroke="#475569"
-              strokeWidth="2"
-              strokeDasharray="4 3"
-            />
-            {curvePath && (
-              <path
-                d={curvePath}
-                fill="none"
-                stroke="#D99B26"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            )}
-            <circle cx={padX} cy={baseLineY} r="3.5" fill="#2E9E78" />
-            <circle cx={svgWidth - padX} cy={mapY(spec.rightAnchorY)} r="3.5" fill="#2E9E78" />
-          </svg>
-          {!hasText && !submitError && (
-            <div className="mt-1 text-center text-[10px] text-stone-400">
-              Type a trig formula with <code className="text-stone-200">t</code> (0→1) or{' '}
-              <code className="text-stone-200">theta</code>
-            </div>
-          )}
-          {(preview.error || submitError) && (
-            <div className="mt-1 text-[10px] font-medium text-[#FCA5A5]">
-              {submitError ?? preview.error}
-            </div>
-          )}
-        </div>
-
-        {/* Bays & Build Button */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1 text-[10px] text-stone-400">
-            <span>Bays:</span>
-            {[4, 6, 8].map((b) => (
               <button
-                key={b}
                 type="button"
-                onClick={() => setEquationBays(b)}
-                className={`rounded px-1.5 py-0.5 font-mono font-bold transition ${
-                  equationBays === b
-                    ? 'bg-white/20 text-white'
-                    : 'bg-white/5 text-stone-400 hover:text-white'
+                onClick={() => setMode('type')}
+                className={`rounded-md px-2 py-0.5 font-bold transition ${
+                  mode === 'type'
+                    ? 'bg-[#F4F1EA] text-[#14171C]'
+                    : 'text-stone-400 hover:text-white'
                 }`}
               >
-                {b}
+                Type
               </button>
-            ))}
-          </div>
-
+            </div>
+          )}
           <button
-            type="submit"
-            disabled={Boolean(preview.error)}
-            className="flex items-center gap-1.5 rounded-xl bg-[#F4F1EA] px-4 py-2 text-xs font-bold text-[#14171C] transition hover:bg-white disabled:opacity-40"
+            type="button"
+            onClick={() => setEquationBoxOpen(false)}
+            aria-label="Close equation box"
+            className="rounded-lg p-1 text-stone-400 hover:bg-white/10 hover:text-white"
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#D99B26]" />
-            <span>Build Bridge</span>
+            <X className="h-3.5 w-3.5" />
           </button>
         </div>
-      </form>
+      </div>
+
+      {mode === 'puzzle' && puzzle ? (
+        <div className="space-y-3">
+          {/* Colorful Fill-in-the-Blank Equation Bar */}
+          <div className="flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-white/15 bg-black/45 px-2.5 py-2.5 font-mono text-[11px]">
+            {puzzle.parts.map((part, idx) => {
+              if (typeof part === 'string') {
+                return (
+                  <span key={idx} className="font-bold text-stone-200">
+                    {part}
+                  </span>
+                );
+              }
+              const val = slotValues[part.slotId];
+              const matchedChip = val
+                ? puzzle.chips.find((c) => c.value === val && c.kind === part.kind)
+                : null;
+              const isDragTarget = dragOverSlot === part.slotId;
+
+              return (
+                <button
+                  key={part.slotId}
+                  type="button"
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverSlot(part.slotId);
+                  }}
+                  onDragLeave={() => setDragOverSlot(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const raw = e.dataTransfer.getData('text/plain');
+                    const parsed = puzzle.chips.find((c) => `${c.kind}:${c.value}` === raw);
+                    handleDropOnSlot(part, parsed);
+                  }}
+                  onClick={() => val && clearSlot(part.slotId)}
+                  title={val ? 'Click to clear' : `Drop ${part.placeholder} here`}
+                  style={
+                    matchedChip
+                      ? {
+                          backgroundColor: matchedChip.bgColor,
+                          color: matchedChip.textColor ?? '#FFFFFF',
+                        }
+                      : undefined
+                  }
+                  className={`min-w-[40px] rounded-lg px-2 py-1 text-center font-mono text-[11px] font-extrabold transition ${
+                    matchedChip
+                      ? 'shadow-md ring-2 ring-white/30 hover:opacity-85'
+                      : isDragTarget
+                        ? 'border-2 border-dashed border-[#D99B26] bg-[#D99B26]/20 text-[#FCD34D] scale-105'
+                        : 'border-2 border-dashed border-white/25 bg-white/5 text-stone-400 hover:border-white/45'
+                  }`}
+                >
+                  {matchedChip ? matchedChip.label : part.placeholder}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Colorful Draggable Value Chips */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between text-[10px] text-stone-400">
+              <span>Drag or tap tiles:</span>
+              {Object.keys(slotValues).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSlotValues({})}
+                  className="flex items-center gap-0.5 text-stone-300 hover:text-white"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {puzzle.chips.map((chip) => (
+                <motion.div
+                  key={`${chip.kind}-${chip.value}`}
+                  whileHover={{ scale: 1.09, y: -2 }}
+                  whileTap={{ scale: 0.91 }}
+                >
+                  <button
+                    type="button"
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggingChip(chip);
+                      e.dataTransfer.setData('text/plain', `${chip.kind}:${chip.value}`);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingChip(null);
+                      setDragOverSlot(null);
+                    }}
+                    onClick={() => handleTapChip(chip)}
+                    style={{
+                      backgroundColor: chip.bgColor,
+                      color: chip.textColor ?? '#FFFFFF',
+                    }}
+                    className="cursor-grab rounded-xl border-b-2 border-black/30 px-3 py-1.5 font-mono text-xs font-extrabold shadow-md transition active:cursor-grabbing"
+                  >
+                    {chip.label}
+                  </button>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+
+          {/* Live Curve Preview */}
+          <div className="rounded-xl border border-white/10 bg-[#0D1014] p-2">
+            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="h-18 w-full">
+              <line
+                x1={padX}
+                y1={baseLineY}
+                x2={svgWidth - padX}
+                y2={mapY(spec.rightAnchorY)}
+                stroke="#475569"
+                strokeWidth="2"
+                strokeDasharray="4 3"
+              />
+              {curvePath && (
+                <path
+                  d={curvePath}
+                  fill="none"
+                  stroke="#D99B26"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              )}
+              <circle cx={padX} cy={baseLineY} r="4" fill="#2E9E78" />
+              <circle cx={svgWidth - padX} cy={mapY(spec.rightAnchorY)} r="4" fill="#2E9E78" />
+            </svg>
+            {!allSlotsFilled && !submitError && (
+              <div className="mt-1 text-center text-[10px] text-stone-400">
+                Fill blanks to build
+              </div>
+            )}
+            {(preview.error || submitError) && (
+              <div className="mt-1 text-[10px] font-medium text-[#FCA5A5]">
+                {submitError ?? preview.error}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Editable Formula Typing Mode (L5-L10 & optional on L1-L4) */
+        <form onSubmit={handleBuild} className="space-y-2.5">
+          <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/45 px-3 py-2 focus-within:border-[#D99B26]">
+            <span className="font-mono font-bold text-[#D99B26]">y =</span>
+            <input
+              ref={inputRef}
+              type="text"
+              aria-label="Editable bridge trigonometry equation"
+              value={equationText}
+              onChange={(e) => {
+                setEquationText(e.target.value);
+                setSubmitError(null);
+              }}
+              placeholder="A * sin(180 * t)"
+              className="w-full bg-transparent font-mono text-xs text-[#F4F1EA] placeholder:text-stone-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex flex-wrap gap-1">
+              {TRIG_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => insertChip(chip)}
+                  className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-stone-200 transition hover:bg-white/20"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-0.5 rounded-md bg-black/35 p-0.5">
+              {(['deg', 'rad'] as AngleUnit[]).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => setEquationUnit(u)}
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase transition ${
+                    equationUnit === u
+                      ? 'bg-[#D99B26] font-bold text-[#14171C]'
+                      : 'text-stone-400 hover:text-white'
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-[#0D1014] p-2">
+            <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="h-18 w-full">
+              <line
+                x1={padX}
+                y1={baseLineY}
+                x2={svgWidth - padX}
+                y2={mapY(spec.rightAnchorY)}
+                stroke="#475569"
+                strokeWidth="2"
+                strokeDasharray="4 3"
+              />
+              {curvePath && (
+                <path
+                  d={curvePath}
+                  fill="none"
+                  stroke="#D99B26"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              )}
+              <circle cx={padX} cy={baseLineY} r="3.5" fill="#2E9E78" />
+              <circle cx={svgWidth - padX} cy={mapY(spec.rightAnchorY)} r="3.5" fill="#2E9E78" />
+            </svg>
+            {!hasText && !submitError && (
+              <div className="mt-1 text-center text-[10px] text-stone-400">
+                Use <code className="text-stone-200">t</code> (0→1) or{' '}
+                <code className="text-stone-200">θ</code>
+              </div>
+            )}
+            {(preview.error || submitError) && (
+              <div className="mt-1 text-[10px] font-medium text-[#FCA5A5]">
+                {submitError ?? preview.error}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 text-[10px] text-stone-400">
+              <span>Bays:</span>
+              {[4, 6, 8].map((b) => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setEquationBays(b)}
+                  className={`rounded px-1.5 py-0.5 font-mono font-bold transition ${
+                    equationBays === b
+                      ? 'bg-white/20 text-white'
+                      : 'bg-white/5 text-stone-400 hover:text-white'
+                  }`}
+                >
+                  {b}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={Boolean(preview.error)}
+              className="flex items-center gap-1.5 rounded-xl bg-[#F4F1EA] px-4 py-2 text-xs font-bold text-[#14171C] transition hover:bg-white disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#D99B26]" />
+              <span>Build Bridge</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Hidden Exact Equation Spoiler Bar at Bottom with Eye Button */}
-      <div className="mt-3.5 border-t border-white/10 pt-3">
+      <div className="mt-2.5 border-t border-white/10 pt-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold text-stone-400">
-            Exact Equation ({activeLevel.tierLabel})
+            Solution
           </span>
           <button
             type="button"
             onClick={() => setExactRevealed(!exactRevealed)}
             aria-label={exactRevealed ? 'Hide exact equation' : 'Show exact equation'}
-            title={exactRevealed ? 'Hide exact equation' : 'Click to see exact equation'}
             className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-stone-200 transition hover:bg-white/20"
           >
             {exactRevealed ? (
@@ -302,9 +578,9 @@ export function EquationBuilderBox() {
           ) : (
             <div className="flex items-center justify-between text-[11px] text-stone-500">
               <span className="select-none font-mono tracking-widest">
-                • • • • • • • • • • •
+                • • • • • • • • • •
               </span>
-              <span>Hidden — tap Eye</span>
+              <span>Hidden</span>
             </div>
           )}
         </div>

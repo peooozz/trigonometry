@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Line } from '@react-three/drei';
+import { LabelSprite3D } from './LabelSprite3D';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { TerrainSpec } from '../game/types';
@@ -20,6 +21,8 @@ export function BuildGrid3D({ spec }: BuildGrid3DProps) {
   const simPhase = useSimulationStore((s) => s.simPhase);
 
   const joints = useBridgeStore((s) => s.joints);
+  const beams = useBridgeStore((s) => s.beams);
+  const activeLevelId = useBridgeStore((s) => s.activeLevelId);
   const activeTool = useBridgeStore((s) => s.activeTool);
   const activeMaterial = useBridgeStore((s) => s.activeMaterial);
   const gridStep = useBridgeStore((s) => s.gridStep);
@@ -265,6 +268,45 @@ export function BuildGrid3D({ spec }: BuildGrid3DProps) {
           gapSize={0.15}
         />
       )}
+
+      {/* Friendly Level 1 Beginner Guide showing the 1 missing beam to connect */}
+      {activeLevelId === 'level-1' && (() => {
+        const peak = joints.find((j) => j.id === 'j-peak');
+        const right = joints.find((j) => j.id === 'anchor-right');
+        if (!peak || !right) return null;
+        const alreadyConnected = beams.some(
+          (b) =>
+            (b.startJointId === peak.id && b.endJointId === right.id) ||
+            (b.startJointId === right.id && b.endJointId === peak.id)
+        );
+        if (alreadyConnected) return null;
+        return (
+          <group>
+            <Line
+              points={[
+                [peak.x, peak.y, BUILD_PLANE_Z + 0.14],
+                [right.x, right.y, BUILD_PLANE_Z + 0.14],
+              ]}
+              color="#FBBF24"
+              lineWidth={3.2}
+              dashed
+              dashSize={0.38}
+              gapSize={0.22}
+            />
+            <LabelSprite3D
+              position={[
+                (peak.x + right.x) * 0.5 + 0.4,
+                (peak.y + right.y) * 0.5 + 0.65,
+                BUILD_PLANE_Z + 0.2,
+              ]}
+              text="Connect Peak → Cliff"
+              color="#FCD34D"
+              borderColor="rgba(251, 191, 36, 0.7)"
+              worldHeight={0.56}
+            />
+          </group>
+        );
+      })()}
     </group>
   );
 }

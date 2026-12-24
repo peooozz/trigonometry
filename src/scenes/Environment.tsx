@@ -173,7 +173,7 @@ export function SceneEnvironment({
       <fogExp2 attach="fog" args={[lighting.fogColor, lighting.fogDensity]} />
 
       {/* Atmospheric gradient sky dome */}
-      <mesh scale={[220, 220, 220]} frustumCulled={false}>
+      <mesh scale={[290, 290, 290]} frustumCulled={false}>
         <sphereGeometry args={[1, 32, 20]} />
         <shaderMaterial
           ref={skyMatRef}
@@ -257,11 +257,11 @@ export function SceneEnvironment({
         castShadow={qualityConfig.shadowsEnabled}
         shadow-mapSize={[qualityConfig.shadowMapSize, qualityConfig.shadowMapSize]}
         shadow-camera-near={10}
-        shadow-camera-far={165}
-        shadow-camera-left={-46}
-        shadow-camera-right={46}
-        shadow-camera-top={36}
-        shadow-camera-bottom={-36}
+        shadow-camera-far={200}
+        shadow-camera-left={-64}
+        shadow-camera-right={64}
+        shadow-camera-top={48}
+        shadow-camera-bottom={-48}
         shadow-bias={-0.00035}
         shadow-normalBias={0.035}
       />

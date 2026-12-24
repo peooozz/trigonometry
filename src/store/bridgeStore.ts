@@ -273,6 +273,7 @@ export const useBridgeStore = create<BridgeState>((set, get) => ({
       activeLevelId: level.id,
       budgetLimit: level.budgetINR,
       activeMaterial: level.exactEquationMaterial,
+      activeTool: level.id === 'level-2' ? 'move' : 'beam',
       selectedBeamId: null,
       selectedJointId: null,
       beamOriginJointId: null,

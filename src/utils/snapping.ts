@@ -26,9 +26,9 @@ export function clampToBuildEnvelope(
   spec: TerrainSpec
 ): { x: number; y: number } {
   const halfGap = spec.gapWidth * 0.5;
-  const maxX = halfGap + 2.0;
-  const minY = Math.max(spec.waterY + 1.2, Math.min(spec.leftAnchorY, spec.rightAnchorY) - 6.0);
-  const maxY = Math.max(spec.leftAnchorY, spec.rightAnchorY) + 11.0;
+  const maxX = halfGap + 2.5;
+  const minY = Math.max(spec.waterY + 1.2, Math.min(spec.leftAnchorY, spec.rightAnchorY) - 6.5);
+  const maxY = Math.max(spec.leftAnchorY, spec.rightAnchorY) + 15.5;
   return {
     x: Math.max(-maxX, Math.min(maxX, x)),
     y: Math.max(minY, Math.min(maxY, y)),

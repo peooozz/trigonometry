@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Accessibility, CloudSun, KeyRound, Sliders, X } from 'lucide-react';
 import {
+  ELEVENLABS_VOICES,
   getElevenLabsApiKey,
   setElevenLabsApiKey,
+  useVoiceStore,
 } from '../audio/elevenLabsVoice';
 import {
   QUALITY_PRESETS,
@@ -42,6 +44,11 @@ export function SettingsPopover() {
 
   const [apiKeyInput, setApiKeyInput] = useState(() => getElevenLabsApiKey());
   const [keySaved, setKeySaved] = useState(false);
+
+  const voiceId = useVoiceStore((s) => s.voiceId);
+  const setVoiceId = useVoiceStore((s) => s.setVoiceId);
+  const speechSpeed = useVoiceStore((s) => s.speechSpeed);
+  const setSpeechSpeed = useVoiceStore((s) => s.setSpeechSpeed);
 
   if (!settingsOpen) return null;
 
@@ -142,7 +149,7 @@ export function SettingsPopover() {
             <input
               type="range"
               min={12}
-              max={32}
+              max={42}
               step={2}
               value={previewGapWidth}
               onChange={(e) => setPreviewGapWidth(Number(e.target.value))}
@@ -169,15 +176,55 @@ export function SettingsPopover() {
           </div>
         </div>
 
-        {/* ElevenLabs Voice API Key */}
+        {/* Voice Teacher & Pace + ElevenLabs API Key */}
         <div className="space-y-2 border-t border-white/10 pt-3">
           <div className="flex items-center justify-between text-[11px] font-medium text-stone-400">
             <span className="flex items-center gap-1.5">
               <KeyRound className="h-3.5 w-3.5 text-[#D99B26]" />
-              ElevenLabs Voice Key
+              Voice Teacher & Key
             </span>
             {keySaved && <span className="text-[#6EE7B7]">Saved</span>}
           </div>
+
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label="Voice teacher"
+              value={voiceId}
+              onChange={(e) => setVoiceId(e.target.value)}
+              className="flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-stone-200 focus:border-[#D99B26] focus:outline-none"
+            >
+              {ELEVENLABS_VOICES.map((v) => (
+                <option key={v.id} value={v.id} className="bg-[#14171C]">
+                  {v.name} ({v.role})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/35 p-1">
+            {[
+              { speed: 0.78, label: 'Slow 0.78×' },
+              { speed: 0.86, label: 'Calm 0.86×' },
+              { speed: 0.98, label: 'Normal' },
+            ].map((opt) => {
+              const active = Math.abs(speechSpeed - opt.speed) < 0.03;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => setSpeechSpeed(opt.speed)}
+                  className={`rounded-lg py-1 text-[10px] font-medium transition ${
+                    active
+                      ? 'bg-[#D99B26] font-semibold text-[#14171C]'
+                      : 'text-stone-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="flex gap-1.5">
             <input
               type="password"
@@ -192,6 +239,19 @@ export function SettingsPopover() {
               className="shrink-0 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-white/25"
             >
               Save
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setElevenLabsApiKey('');
+                setApiKeyInput(getElevenLabsApiKey());
+                setKeySaved(true);
+                setTimeout(() => setKeySaved(false), 1800);
+              }}
+              title="Use default project key"
+              className="shrink-0 rounded-lg bg-white/5 px-2 py-1.5 text-[10px] text-stone-400 hover:bg-white/15 hover:text-white"
+            >
+              Reset
             </button>
           </div>
         </div>

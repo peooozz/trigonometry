@@ -23,6 +23,7 @@ import { ForceArrows3D } from './ForceArrows3D';
 import { Particles3D } from './Particles3D';
 import { VehicleTest3D } from './VehicleTest3D';
 import { PostEffects } from './PostEffects';
+import { ErrorBoundary } from '../ui/ErrorBoundary';
 
 export function WorldStageScene() {
   const quality = useGraphicsStore((s) => s.quality);
@@ -125,7 +126,9 @@ export function WorldStageScene() {
         onModeChange={setCameraMode}
       />
 
-      <PostEffects quality={quality} />
+      <ErrorBoundary fallback={null}>
+        <PostEffects quality={quality} />
+      </ErrorBoundary>
     </>
   );
 }

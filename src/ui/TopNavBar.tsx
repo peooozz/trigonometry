@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion';
 import {
   BookOpen,
   Car,
@@ -6,11 +7,14 @@ import {
   Home,
   Play,
   Settings,
+  Sparkles,
   Square,
   Truck,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { narrateIfEnabled, stopVoice, useVoiceStore } from '../audio/elevenLabsVoice';
+import { soundEngine } from '../audio/soundEngine';
 import { GAME_LEVELS } from '../game/levels';
 import { VEHICLES } from '../game/vehicles';
 import { computeBridgeCost, useBridgeStore } from '../store/bridgeStore';
@@ -54,6 +58,10 @@ export function TopNavBar() {
   const openPredictOrStart = useSimulationStore((s) => s.openPredictOrStart);
   const stopAndReturnToBuild = useSimulationStore((s) => s.stopAndReturnToBuild);
 
+  const autoGuide = useVoiceStore((s) => s.autoGuide);
+  const setAutoGuide = useVoiceStore((s) => s.setAutoGuide);
+  const voiceStatus = useVoiceStore((s) => s.status);
+
   const cost = computeBridgeCost(joints, beams);
   const overBudget = cost > budgetLimit;
   const spec = getActiveTerrainSpec(previewGapWidth, previewRightOffsetY, worldId);
@@ -62,6 +70,7 @@ export function TopNavBar() {
   const handleSelectLevel = (id: string) => {
     const lvl = GAME_LEVELS.find((l) => l.id === id);
     if (!lvl) return;
+    soundEngine.playPop(640);
     stopAndReturnToBuild();
     setWorldId(lvl.worldId);
     setPreviewGapWidth(lvl.gapWidth);
@@ -69,6 +78,7 @@ export function TopNavBar() {
     setVehicleType(lvl.vehicleType);
     const nextSpec = getActiveTerrainSpec(lvl.gapWidth, lvl.rightOffsetY, lvl.worldId);
     startLevel(lvl, nextSpec);
+    narrateIfEnabled(lvl.voiceTip);
   };
 
   return (
@@ -187,23 +197,33 @@ export function TopNavBar() {
           </div>
 
           {simPhase === 'idle' ? (
-            <button
+            <motion.button
+              whileHover={{ scale: 1.07, y: -1 }}
+              whileTap={{ scale: 0.93, y: 1 }}
               type="button"
-              onClick={() => openPredictOrStart(joints, beams, spec, false)}
-              className="flex items-center gap-1.5 rounded-full bg-[#2E9E78] px-3.5 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-[#35B288]"
+              onClick={() => {
+                soundEngine.playPop(720);
+                openPredictOrStart(joints, beams, spec, false);
+              }}
+              className="flex items-center gap-1.5 rounded-full border-b-2 border-emerald-700 bg-gradient-to-r from-[#2E9E78] to-[#10B981] px-4 py-1.5 text-xs font-extrabold text-white shadow-lg transition hover:brightness-110"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Drive!</span>
-            </button>
+            </motion.button>
           ) : (
-            <button
+            <motion.button
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.94 }}
               type="button"
-              onClick={stopAndReturnToBuild}
-              className="flex items-center gap-1.5 rounded-full bg-[#E05A47] px-3.5 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-[#EA6B59]"
+              onClick={() => {
+                soundEngine.playPop(460);
+                stopAndReturnToBuild();
+              }}
+              className="flex items-center gap-1.5 rounded-full border-b-2 border-rose-800 bg-[#E05A47] px-3.5 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-[#EA6B59]"
             >
               <Square className="h-3 w-3 fill-current" />
               <span>Edit</span>
-            </button>
+            </motion.button>
           )}
         </div>
       )}
@@ -241,6 +261,26 @@ export function TopNavBar() {
         <span className="hidden px-1.5 font-mono text-[11px] tabular-nums text-stone-400 xl:inline">
           {telemetry.fps} FPS
         </span>
+
+        <button
+          type="button"
+          onClick={() => {
+            soundEngine.playPop(620);
+            if (autoGuide) stopVoice();
+            setAutoGuide(!autoGuide);
+          }}
+          title={autoGuide ? 'Voice Guide: ON' : 'Voice Guide: OFF'}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+            autoGuide
+              ? 'bg-[#EC4899]/25 text-[#F9A8D4] ring-1 ring-[#EC4899]/50'
+              : 'bg-white/5 text-stone-400 hover:text-white'
+          }`}
+        >
+          <Sparkles
+            className={`h-3 w-3 ${voiceStatus === 'speaking' ? 'animate-spin' : ''}`}
+          />
+          <span className="hidden sm:inline">{autoGuide ? 'Voice On' : 'Voice Off'}</span>
+        </button>
 
         <button
           type="button"

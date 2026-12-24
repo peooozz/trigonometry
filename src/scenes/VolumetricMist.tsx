@@ -81,7 +81,7 @@ export function VolumetricMist({ spec, theme, layers }: VolumetricMistProps) {
       arr.push({
         y: spec.waterY + 1.0 + t * Math.max(2.4, spec.valleyDepth * 0.36),
         offset: i * 3.17,
-        width: spec.gapWidth + 10 + t * 8,
+        width: spec.gapWidth + 18 + t * 12,
         opacity: (theme.atmosphere.mistOpacity / Math.max(1, layers * 0.55)) * (1 - t * 0.35),
       });
     }
@@ -108,7 +108,7 @@ export function VolumetricMist({ spec, theme, layers }: VolumetricMistProps) {
           rotation={[-Math.PI / 2, 0, 0]}
           renderOrder={4}
         >
-          <planeGeometry args={[layer.width, 128, 1, 1]} />
+          <planeGeometry args={[layer.width, 168, 1, 1]} />
           <shaderMaterial
             ref={(el) => {
               matRefs.current[idx] = el;

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, HelpCircle, Play, X, XCircle } from 'lucide-react';
+import { CheckCircle2, HelpCircle, Play, Volume2, X, XCircle } from 'lucide-react';
+import { narrateIfEnabled, speakWithElevenLabs } from '../audio/elevenLabsVoice';
+import { soundEngine } from '../audio/soundEngine';
 import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
 import { useSimulationStore } from '../store/simulationStore';
 import { KaTeXMath } from './KaTeXMath';
@@ -33,15 +35,26 @@ export function PredictPanel() {
       >
         <div className="mb-3 flex items-center justify-between">
           <span className="rounded-full bg-[#D99B26]/20 px-3 py-1 text-[11px] font-bold tracking-wide uppercase text-[#D99B26]">
-            Predict & Earn Star
+            Predict
           </span>
-          <button
-            type="button"
-            onClick={stopAndReturnToBuild}
-            className="rounded-full p-1.5 text-stone-400 hover:bg-white/10 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void speakWithElevenLabs(predictQuestion.prompt)}
+              title="Read question aloud"
+              className="flex items-center gap-1 rounded-full bg-pink-500/20 px-2.5 py-1 text-[11px] font-bold text-pink-200 hover:bg-pink-500/30"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              <span>Read</span>
+            </button>
+            <button
+              type="button"
+              onClick={stopAndReturnToBuild}
+              className="rounded-full p-1.5 text-stone-400 hover:bg-white/10 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <p className="text-sm font-medium leading-relaxed text-[#F4F1EA]">
@@ -52,26 +65,38 @@ export function PredictPanel() {
           <KaTeXMath latex={predictQuestion.latex} className="text-base text-[#F4F1EA]" />
         </div>
 
-        {/* 3 Tap Choices */}
+        {/* 3 Bouncy Tap Choices */}
         <div className="grid grid-cols-3 gap-2">
           {predictQuestion.choices.map((val) => {
             const isCorrectChoice = Math.abs(val - predictQuestion.correctValue) <= 0.6;
             return (
-              <button
+              <motion.button
                 key={val}
+                whileHover={answered ? undefined : { scale: 1.05, y: -2 }}
+                whileTap={answered ? undefined : { scale: 0.94 }}
                 type="button"
                 disabled={answered}
-                onClick={() => submitPrediction(val)}
-                className={`rounded-xl border py-2.5 font-mono text-sm font-bold transition ${
+                onClick={() => {
+                  soundEngine.playPop(660);
+                  submitPrediction(val);
+                  if (isCorrectChoice) {
+                    narrateIfEnabled('Spot on! You unlocked a bonus star! Let us drive!');
+                  } else {
+                    narrateIfEnabled(
+                      `Good try! The answer is ${predictQuestion.correctValue} ${predictQuestion.unit}. Let us watch the bridge test!`
+                    );
+                  }
+                }}
+                className={`rounded-xl border border-b-2 py-2.5 font-mono text-sm font-bold transition ${
                   !answered
-                    ? 'border-white/15 bg-white/5 text-[#F4F1EA] hover:border-[#D99B26] hover:bg-white/10'
+                    ? 'border-white/20 bg-white/10 text-[#F4F1EA] hover:border-[#D99B26] hover:bg-white/15'
                     : isCorrectChoice
                       ? 'border-[#2E9E78] bg-[#2E9E78]/25 text-[#6EE7B7]'
                       : 'border-white/10 bg-black/25 text-stone-500'
                 }`}
               >
                 {val} {predictQuestion.unit}
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -111,8 +136,8 @@ export function PredictPanel() {
             )}
             <span>
               {predictionCorrect
-                ? 'Exact! Bonus Trig Star unlocked.'
-                : `Answer: ${predictQuestion.correctValue} ${predictQuestion.unit}. Watch the test!`}
+                ? 'Correct! +1 Bonus Star'
+                : `Answer: ${predictQuestion.correctValue} ${predictQuestion.unit}`}
             </span>
           </div>
         )}
@@ -129,7 +154,7 @@ export function PredictPanel() {
             }`}
           >
             <Play className="h-3.5 w-3.5 fill-current" />
-            <span>{answered ? 'Drive Vehicle' : 'Skip & Drive'}</span>
+            <span>{answered ? 'Drive!' : 'Skip'}</span>
           </button>
         </div>
       </motion.div>

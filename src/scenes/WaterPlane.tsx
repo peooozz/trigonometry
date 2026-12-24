@@ -200,7 +200,7 @@ export function WaterPlane({ spec, theme, lighting, segments }: WaterPlaneProps)
     }
   });
 
-  const waterWidth = Math.max(46, spec.gapWidth + 28);
+  const waterWidth = Math.max(60, spec.gapWidth + 42);
 
   return (
     <mesh
@@ -208,7 +208,7 @@ export function WaterPlane({ spec, theme, lighting, segments }: WaterPlaneProps)
       rotation={[-Math.PI / 2, 0, 0]}
       receiveShadow={false}
     >
-      <planeGeometry args={[waterWidth, 138, segments, segments]} />
+      <planeGeometry args={[waterWidth, 176, segments, segments]} />
       <shaderMaterial
         ref={matRef}
         vertexShader={WATER_VERTEX_SHADER}

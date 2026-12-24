@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Hammer, RotateCcw, Square, Star, Truck, Volume2 } from 'lucide-react';
-import { speakWithElevenLabs, stopVoice, type VoiceStatus } from '../audio/elevenLabsVoice';
+import { narrateIfEnabled, speakWithElevenLabs, stopVoice, type VoiceStatus } from '../audio/elevenLabsVoice';
 import { GAME_LEVELS } from '../game/levels';
 import { VEHICLES } from '../game/vehicles';
 import { useBridgeStore } from '../store/bridgeStore';
@@ -33,15 +33,21 @@ export function TestResultModal() {
 
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
 
-  if (simPhase !== 'passed' && simPhase !== 'collapsed') return null;
-
   const isPassed = simPhase === 'passed';
+  const isDone = simPhase === 'passed' || simPhase === 'collapsed';
   const spec = getActiveTerrainSpec(previewGapWidth, previewRightOffsetY, worldId);
   const vehicle = VEHICLES[vehicleType];
 
   const spokenSummary = isPassed
-    ? `Great job! Your bridge held the ${vehicle.name} safely across the gap because triangles split the weight using sine and cosine components.`
-    : `Bridge collapsed! ${collapseReason ?? ''} Try raising the arch height so sine theta is larger, or switch from Wood to Steel.`;
+    ? `Yay! Your bridge held the ${vehicle.name} safely across the gap using triangle trigonometry!`
+    : `Oops! Your bridge collapsed! ${collapseReason ?? ''} Try raising the angle higher so sine theta is bigger, or switch to Steel!`;
+
+  useEffect(() => {
+    if (!isDone) return;
+    narrateIfEnabled(spokenSummary);
+  }, [isDone, simPhase]);
+
+  if (!isDone) return null;
 
   const toggleVoiceExplain = () => {
     if (voiceStatus === 'speaking' || voiceStatus === 'loading' || voiceStatus === 'fallback') {
@@ -76,6 +82,7 @@ export function TestResultModal() {
       nextLevel.worldId
     );
     startLevel(nextLevel, nextSpec);
+    narrateIfEnabled(nextLevel.voiceTip);
   };
 
   return (
@@ -119,21 +126,19 @@ export function TestResultModal() {
           )}
         </div>
 
-        <div className="mt-3 rounded-2xl bg-black/35 p-3.5 text-xs">
+        <div className="mt-3 rounded-2xl bg-black/35 p-3 text-xs">
           {isPassed ? (
-            <div className="space-y-1.5 text-stone-300">
-              <div className="font-semibold text-[#F4F1EA]">Why it worked:</div>
-              <p>
-                Closed triangles split the {vehicle.weightKN} kN weight into{' '}
-                <KaTeXMath latex="F_y = F\sin\theta" /> (lift) and{' '}
-                <KaTeXMath latex="F_x = F\cos\theta" /> (push) safely into both cliffs (max stress{' '}
-                {Math.round((activeSolve?.maxStressRatio ?? 0) * 100)}%).
-              </p>
+            <div className="space-y-1 text-stone-300">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <KaTeXMath latex="F_y = F\sin\theta,\quad F_x = F\cos\theta" className="text-[#6EE7B7]" />
+                <span className="font-mono text-[11px] text-stone-300">
+                  {vehicle.weightKN} kN · {Math.round((activeSolve?.maxStressRatio ?? 0) * 100)}% stress
+                </span>
+              </div>
             </div>
           ) : (
             <div className="space-y-2 text-stone-300">
-              <div className="font-semibold text-[#FCA5A5]">Why it failed:</div>
-              <p>{collapseReason}</p>
+              <p className="font-medium text-[#FCA5A5]">{collapseReason}</p>
               {failedBeamDetail && (
                 <div className="rounded-xl bg-black/30 p-2 text-center">
                   <KaTeXMath
@@ -142,7 +147,7 @@ export function TestResultModal() {
                 </div>
               )}
               <p className="text-[11px] text-stone-400">
-                Tip: Steeper angles (45°–60°) give larger sin θ and reduce force, or switch Wood to Steel!
+                Try steeper 45°–60° triangles or switch to Steel.
               </p>
             </div>
           )}
@@ -159,7 +164,7 @@ export function TestResultModal() {
             ) : (
               <Volume2 className="h-3.5 w-3.5" />
             )}
-            <span>{voiceStatus === 'speaking' ? 'Stop' : 'Explain Aloud'}</span>
+            <span>{voiceStatus === 'speaking' ? 'Stop' : 'Listen'}</span>
           </button>
 
           <button

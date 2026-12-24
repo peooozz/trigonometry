@@ -5,11 +5,17 @@ import {
   Minus,
   Move,
   RotateCcw,
+  Square,
   Trash2,
   Triangle,
   Volume2,
 } from 'lucide-react';
-import { speakWithElevenLabs, stopVoice } from '../audio/elevenLabsVoice';
+import {
+  HOW_TO_PLAY_SCRIPT,
+  speakWithElevenLabs,
+  stopVoice,
+  useVoiceStore,
+} from '../audio/elevenLabsVoice';
 import { GAME_LEVELS } from '../game/levels';
 import { BEAM_MATERIALS, MATERIAL_ORDER } from '../game/materials';
 import { useBridgeStore, type BuildTool } from '../store/bridgeStore';
@@ -18,10 +24,38 @@ import { useNavigationStore } from '../store/navigationStore';
 import { useSimulationStore } from '../store/simulationStore';
 import { KaTeXMath } from './KaTeXMath';
 
-const TOOLS: { id: BuildTool; label: string; key: string; icon: typeof Minus }[] = [
-  { id: 'beam', label: 'Draw', key: 'B', icon: Minus },
-  { id: 'move', label: 'Drag', key: 'M', icon: Move },
-  { id: 'erase', label: 'Erase', key: 'X', icon: Eraser },
+const TOOLS: {
+  id: BuildTool;
+  label: string;
+  key: string;
+  icon: typeof Minus;
+  activeBg: string;
+  iconBg: string;
+}[] = [
+  {
+    id: 'beam',
+    label: 'Draw',
+    key: 'B',
+    icon: Minus,
+    activeBg: 'bg-[#3B7DD8] text-white shadow-md ring-1 ring-blue-300/40',
+    iconBg: 'bg-[#3B7DD8]/25 text-[#60A5FA]',
+  },
+  {
+    id: 'move',
+    label: 'Drag',
+    key: 'M',
+    icon: Move,
+    activeBg: 'bg-[#D99B26] text-[#14171C] shadow-md ring-1 ring-amber-200/50',
+    iconBg: 'bg-[#D99B26]/25 text-[#FBBF24]',
+  },
+  {
+    id: 'erase',
+    label: 'Erase',
+    key: 'X',
+    icon: Eraser,
+    activeBg: 'bg-[#E05A47] text-white shadow-md ring-1 ring-red-300/40',
+    iconBg: 'bg-[#E05A47]/25 text-[#FCA5A5]',
+  },
 ];
 
 const ANGLE_SNAPS: { deg: number | null; label: string }[] = [
@@ -55,6 +89,7 @@ export function BuildToolbar() {
   const worldId = useGraphicsStore((s) => s.worldId);
   const previewGapWidth = useGraphicsStore((s) => s.previewGapWidth);
   const previewRightOffsetY = useGraphicsStore((s) => s.previewRightOffsetY);
+  const voiceStatus = useVoiceStore((s) => s.status);
 
   useEffect(() => {
     if (activeView !== 'build' || simPhase !== 'idle') return;
@@ -85,20 +120,22 @@ export function BuildToolbar() {
 
   const spec = getActiveTerrainSpec(previewGapWidth, previewRightOffsetY, worldId);
   const level = GAME_LEVELS.find((l) => l.id === activeLevelId) ?? GAME_LEVELS[0];
+  const isSpeaking =
+    voiceStatus === 'loading' || voiceStatus === 'speaking' || voiceStatus === 'fallback';
 
   const stressPct = activeSolve ? Math.round(activeSolve.maxStressRatio * 100) : 0;
   const isStrong = activeSolve && activeSolve.isStable && activeSolve.maxStressRatio <= 1.0;
 
   return (
     <>
-      {/* Concise 1-line Mission & Formula Hint Pill (yields to Tutorial bar in tutorial) */}
+      {/* Compact 1-line Mission Pill (yields to Tutorial bar in tutorial) */}
       {activeLevelId !== 'tutorial' && (
         <div className="pointer-events-none fixed top-16 left-1/2 z-20 hidden -translate-x-1/2 md:block">
           <div className="studio-pill pointer-events-auto flex items-center gap-2.5 rounded-full px-3.5 py-1 text-xs">
             <span className="rounded-full bg-[#D99B26]/20 px-2 py-0.5 text-[10px] font-bold text-[#D99B26]">
-              L{level.number} · {level.tierLabel}
+              L{level.number}
             </span>
-            <span className="font-medium text-stone-200">{level.goalLine}</span>
+            <span className="font-semibold text-stone-200">{level.title}</span>
             <span className="text-white/20">•</span>
             <KaTeXMath latex={level.trigFormulaLatex} className="text-[#D99B26]" />
             <button
@@ -108,7 +145,7 @@ export function BuildToolbar() {
                 void speakWithElevenLabs(level.voiceTip);
               }}
               title="Hear level tip aloud"
-              className="ml-1 rounded-full bg-white/10 p-1 text-stone-200 transition hover:bg-[#D99B26] hover:text-[#14171C]"
+              className="ml-0.5 rounded-full bg-white/10 p-1 text-stone-200 transition hover:bg-[#D99B26] hover:text-[#14171C]"
             >
               <Volume2 className="h-3.5 w-3.5" />
             </button>
@@ -128,13 +165,19 @@ export function BuildToolbar() {
                 type="button"
                 onClick={() => setActiveTool(tool.id)}
                 title={`${tool.label} (${tool.key})`}
-                className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+                className={`flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-bold transition hover:scale-[1.03] active:scale-95 ${
                   active
-                    ? 'bg-[#F4F1EA] text-[#14171C] shadow-sm'
-                    : 'text-stone-300 hover:bg-white/10 hover:text-white'
+                    ? tool.activeBg
+                    : 'text-stone-200 hover:bg-white/10'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg ${
+                    active ? 'bg-black/20' : tool.iconBg
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </span>
                 <span className="hidden sm:inline">{tool.label}</span>
               </button>
             );
@@ -158,14 +201,14 @@ export function BuildToolbar() {
                   }
                 }}
                 title={`${mat.name} — ₹${mat.costPerMeter}/m`}
-                className={`flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-bold transition hover:scale-[1.02] ${
                   active
-                    ? 'bg-white/15 text-[#F4F1EA] ring-1 ring-white/25'
-                    : 'text-stone-400 hover:bg-white/10 hover:text-stone-200'
+                    ? 'bg-white/20 text-[#F4F1EA] ring-2 ring-[#2E9E78]'
+                    : 'text-stone-300 hover:bg-white/10'
                 }`}
               >
                 <span
-                  className="h-3 w-3 shrink-0 rounded-full ring-1 ring-white/30"
+                  className="h-3.5 w-3.5 shrink-0 rounded-full ring-2 ring-white/40"
                   style={{ backgroundColor: mat.swatchColor }}
                 />
                 <span className="hidden sm:inline">{mat.shortLabel}</span>
@@ -226,6 +269,29 @@ export function BuildToolbar() {
           >
             <FunctionSquare className="h-3.5 w-3.5" />
             <span>Equation</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (isSpeaking) stopVoice();
+              else void speakWithElevenLabs(HOW_TO_PLAY_SCRIPT);
+            }}
+            title="Hear Natasha explain how to play"
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+              isSpeaking
+                ? 'bg-[#E05A47] text-white'
+                : 'text-amber-300 hover:bg-white/10'
+            }`}
+          >
+            {isSpeaking ? (
+              <Square className="h-3 w-3 fill-current" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">
+              {isSpeaking ? 'Stop' : 'Guide'}
+            </span>
           </button>
 
           <div className="h-4 w-px bg-white/10" />

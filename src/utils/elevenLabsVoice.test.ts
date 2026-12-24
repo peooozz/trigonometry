@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_SPEECH_SPEED,
   ELEVENLABS_VOICES,
+  HOW_TO_PLAY_SCRIPT,
+  formatTextForAccurateSpeech,
   setElevenLabsApiKey,
   speakWithElevenLabs,
   stopVoice,
@@ -13,7 +16,27 @@ describe('ElevenLabs voice integration', () => {
     vi.unstubAllGlobals();
   });
 
-  it('sends xi-api-key and text payload to ElevenLabs TTS endpoint and caches URLs', async () => {
+  it('defaults to calm older Indian teacher voice and includes clear step-by-step guide script', () => {
+    expect(ELEVENLABS_VOICES[0].name).toBe('Natasha');
+    expect(ELEVENLABS_VOICES[0].id).toBe('00LiXLevhyy0Pko0qveZ');
+    expect(DEFAULT_SPEECH_SPEED).toBeLessThan(0.9);
+    expect(HOW_TO_PLAY_SCRIPT).toContain('Step 1');
+    expect(HOW_TO_PLAY_SCRIPT).toContain('Step 4');
+  });
+
+  it('normalizes trigonometry symbols, equations, and units for accurate speech', () => {
+    expect(formatTextForAccurateSpeech('sin(30°) = 0.5 and 4 * cos(θ)')).toBe(
+      'sine 30 degrees = 0.5 and 4 times cosine theta'
+    );
+    expect(formatTextForAccurateSpeech('38 kN across 14 m costs ₹1,500')).toBe(
+      '38 kilonewtons across 14 meters costs 1,500 rupees'
+    );
+    expect(formatTextForAccurateSpeech('sin 60° = √3/2 and tan 45° = 1')).toBe(
+      'sine 60 degrees = square root of 3 over 2 and tangent 45 degrees = 1'
+    );
+  });
+
+  it('sends xi-api-key and eleven_turbo_v2_5 payload with calmer speed to ElevenLabs TTS endpoint and caches URLs', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       blob: async () => new Blob(['audio-bytes'], { type: 'audio/mpeg' }),
@@ -40,16 +63,25 @@ describe('ElevenLabs voice integration', () => {
       removeItem: vi.fn(),
     });
 
-    await speakWithElevenLabs('Sine of thirty degrees equals one half.', ELEVENLABS_VOICES[0].id);
+    await speakWithElevenLabs('sin(30°) equals one half!', ELEVENLABS_VOICES[0].id);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toContain(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVENLABS_VOICES[0].id}`);
     expect((init.headers as Record<string, string>)['xi-api-key']).toBe('sk_test_123');
+    const parsedBody = JSON.parse(String(init.body)) as {
+      model_id: string;
+      text: string;
+      voice_settings: { speed: number; stability: number };
+    };
+    expect(parsedBody.model_id).toBe('eleven_turbo_v2_5');
+    expect(parsedBody.text).toBe('sine 30 degrees equals one half!');
+    expect(parsedBody.voice_settings.speed).toBe(DEFAULT_SPEECH_SPEED);
+    expect(parsedBody.voice_settings.stability).toBeGreaterThanOrEqual(0.6);
     expect(playSpy).toHaveBeenCalledTimes(1);
 
     // Second invocation with identical text & voice hits memory cache without re-fetching
-    await speakWithElevenLabs('Sine of thirty degrees equals one half.', ELEVENLABS_VOICES[0].id);
+    await speakWithElevenLabs('sin(30°) equals one half!', ELEVENLABS_VOICES[0].id);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(playSpy).toHaveBeenCalledTimes(2);
     setElevenLabsApiKey('');

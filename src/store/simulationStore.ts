@@ -93,8 +93,44 @@ export function buildPredictQuestion(
   joints: JointData[],
   beams: BeamData[],
   spec: TerrainSpec,
-  vehicleType: VehicleType
+  vehicleType: VehicleType,
+  levelId = 'level-1'
 ): PredictQuestion {
+  // Keep Tutorial and Basic levels (L1-L3) crisp & friendly with exact textbook values
+  if (levelId === 'tutorial' || levelId === 'level-1') {
+    return {
+      prompt: 'A bridge beam has length H = 10 m at θ = 30° (sin 30° = 0.5). What is its height P?',
+      latex: 'P = 10 \\times \\sin(30^\\circ)',
+      correctValue: 5,
+      unit: 'm',
+      choices: [5, 8.7, 10],
+      hint: 'Height P = H × sin(30°) = 10 × 0.5.',
+      concept: 'sin',
+    };
+  }
+  if (levelId === 'level-2') {
+    return {
+      prompt: 'If Base B = 6 m and angle θ = 45° (tan 45° = 1), how tall is the peak P?',
+      latex: 'P = 6 \\times \\tan(45^\\circ)',
+      correctValue: 6,
+      unit: 'm',
+      choices: [3, 6, 12],
+      hint: 'Since tan(45°) = P / B = 1, P equals B!',
+      concept: 'tan',
+    };
+  }
+  if (levelId === 'level-3') {
+    return {
+      prompt: 'A 12 m beam leans at 60° (cos 60° = 0.5). What is its horizontal Base B?',
+      latex: 'B = 12 \\times \\cos(60^\\circ)',
+      correctValue: 6,
+      unit: 'm',
+      choices: [6, 10.4, 12],
+      hint: 'Base B = H × cos(60°) = 12 × 0.5.',
+      concept: 'cos',
+    };
+  }
+
   const vehicle = VEHICLES[vehicleType];
   const solve = solveTruss(joints, beams, spec, {
     x: 0,
@@ -214,7 +250,8 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
       return;
     }
 
-    const q = buildPredictQuestion(joints, beams, spec, vehicleType);
+    const activeLevelId = useBridgeStore.getState().activeLevelId;
+    const q = buildPredictQuestion(joints, beams, spec, vehicleType, activeLevelId);
     set({
       simPhase: 'predict',
       predictQuestion: q,

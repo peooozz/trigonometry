@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Html, Line } from '@react-three/drei';
+import { Line } from '@react-three/drei';
+import { LabelSprite3D } from './LabelSprite3D';
 import * as THREE from 'three';
 import { useBridgeStore } from '../store/bridgeStore';
 import { useNavigationStore } from '../store/navigationStore';
@@ -140,32 +141,31 @@ export function ForceArrows3D() {
           <VectorArrow3D start={startPt} end={fxTip} color="#2E9E78" headSize={0.18} />
           <VectorArrow3D start={startPt} end={fyTip} color="#D99B26" headSize={0.18} />
 
-          <Html position={[fxTip[0], fxTip[1] - 0.35, ARROW_Z]} center>
-            <div className="pointer-events-none select-none whitespace-nowrap rounded bg-[#14171C]/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#2E9E78] ring-1 ring-[#2E9E78]/40">
-              Fx {focusRes.fxKN.toFixed(1)} kN
-            </div>
-          </Html>
-          <Html position={[fyTip[0] - 0.65, fyTip[1], ARROW_Z]} center>
-            <div className="pointer-events-none select-none whitespace-nowrap rounded bg-[#14171C]/90 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#D99B26] ring-1 ring-[#D99B26]/40">
-              Fy {focusRes.fyKN.toFixed(1)} kN
-            </div>
-          </Html>
+          <LabelSprite3D
+            position={[fxTip[0], fxTip[1] - 0.35, ARROW_Z]}
+            text={`Fx ${focusRes.fxKN.toFixed(1)} kN`}
+            color="#6EE7B7"
+            borderColor="rgba(46, 158, 120, 0.55)"
+            worldHeight={0.46}
+          />
+          <LabelSprite3D
+            position={[fyTip[0] - 0.65, fyTip[1], ARROW_Z]}
+            text={`Fy ${focusRes.fyKN.toFixed(1)} kN`}
+            color="#FCD34D"
+            borderColor="rgba(217, 155, 38, 0.55)"
+            worldHeight={0.46}
+          />
         </>
       )}
 
       {/* Mid-beam Tension / Compression & Force badge */}
-      <Html position={[(ax + bx) * 0.5, (ay + by) * 0.5 - 0.36, ARROW_Z]} center>
-        <div
-          className="pointer-events-none select-none whitespace-nowrap rounded-full bg-[#14171C]/92 px-2 py-0.5 font-mono text-[10px] font-bold shadow-lg"
-          style={{
-            color: axialColor,
-            border: `1px solid ${axialColor}66`,
-          }}
-        >
-          {isTension ? 'T' : 'C'} {Math.abs(focusRes.axialForceKN).toFixed(1)} kN (
-          {Math.round(focusRes.stressRatio * 100)}%)
-        </div>
-      </Html>
+      <LabelSprite3D
+        position={[(ax + bx) * 0.5, (ay + by) * 0.5 - 0.36, ARROW_Z]}
+        text={`${isTension ? 'T' : 'C'} ${Math.abs(focusRes.axialForceKN).toFixed(1)} kN · ${Math.round(focusRes.stressRatio * 100)}%`}
+        color={axialColor}
+        borderColor={axialColor}
+        worldHeight={0.5}
+      />
     </group>
   );
 }

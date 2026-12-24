@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { GAME_LEVELS } from '../game/levels';
 import { solveTruss } from '../game/TrussSolver';
+import { VEHICLES } from '../game/vehicles';
 import { getActiveTerrainSpec } from '../store/graphicsStore';
 import {
   evaluateMathExpression,
@@ -44,5 +46,33 @@ describe('Equation-to-Bridge Trig Parser & Generator', () => {
     const solved = solveTruss(res.joints, res.beams, spec, { x: 0, weightKN: 14.2 });
     expect(solved.isStable).toBe(true);
     expect(solved.failedBeamIds).toHaveLength(0);
+  });
+
+  it('resolves all 11 levels (Tutorial + L1-L10) fill-in-the-blank puzzle solutions into stable bridges', () => {
+    for (const lvl of GAME_LEVELS) {
+      expect(lvl.puzzle, `${lvl.id} missing puzzle`).toBeDefined();
+      const formula = lvl.puzzle!.formulaTemplate.replace(
+        /\{([a-zA-Z0-9_]+)\}/g,
+        (_, key: string) => lvl.puzzle!.solutionValues[key] ?? ''
+      );
+      expect(formula, lvl.id).toBe(lvl.exactEquation);
+
+      const lvlSpec = getActiveTerrainSpec(lvl.gapWidth, lvl.rightOffsetY, lvl.worldId);
+      const built = generateBridgeFromEquation(
+        formula,
+        lvlSpec,
+        lvl.exactEquationUnit,
+        lvl.exactEquationBays,
+        lvl.exactEquationMaterial
+      );
+      expect(built.error, lvl.id).toBeNull();
+
+      const solved = solveTruss(built.joints, built.beams, lvlSpec, {
+        x: 0,
+        weightKN: VEHICLES[lvl.vehicleType].weightKN,
+      });
+      expect(solved.isStable, lvl.id).toBe(true);
+      expect(solved.failedBeamIds, lvl.id).toHaveLength(0);
+    }
   });
 });

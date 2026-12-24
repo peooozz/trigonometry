@@ -1,6 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, CheckCircle2, GraduationCap, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, GraduationCap, Play, Sparkles, Square, Volume2 } from 'lucide-react';
+import {
+  HOW_TO_PLAY_SCRIPT,
+  narrateIfEnabled,
+  speakWithElevenLabs,
+  stopVoice,
+  useVoiceStore,
+} from '../audio/elevenLabsVoice';
+import { soundEngine } from '../audio/soundEngine';
 import { findDeckPath } from '../game/TrussSolver';
 import { useBridgeStore } from '../store/bridgeStore';
 import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
@@ -27,6 +35,9 @@ export function TutorialOverlay() {
   const previewRightOffsetY = useGraphicsStore((s) => s.previewRightOffsetY);
 
   const [step3DoneManual, setStep3DoneManual] = useState(false);
+  const voiceStatus = useVoiceStore((s) => s.status);
+  const isSpeaking =
+    voiceStatus === 'loading' || voiceStatus === 'speaking' || voiceStatus === 'fallback';
 
   const spec = useMemo(
     () => getActiveTerrainSpec(previewGapWidth, previewRightOffsetY, worldId),
@@ -38,24 +49,48 @@ export function TutorialOverlay() {
     [joints, beams, spec]
   );
 
-  if (activeView !== 'build' || activeLevelId !== 'tutorial' || simPhase !== 'idle') {
-    return null;
-  }
-
   const isTriangulated = hasDeck && Boolean(activeSolve?.isStable);
   const step1Done = hasDeck;
   const step2Done = isTriangulated;
   const step3Done = step2Done && (hasMovedJointInSession || step3DoneManual);
 
   const currentStep = !step1Done ? 1 : !step2Done ? 2 : !step3Done ? 3 : 4;
+  const lastNarratedStep = useRef<number>(0);
+
+  useEffect(() => {
+    if (activeView !== 'build' || activeLevelId !== 'tutorial' || simPhase !== 'idle') {
+      lastNarratedStep.current = 0;
+      return;
+    }
+    if (lastNarratedStep.current === currentStep) return;
+    lastNarratedStep.current = currentStep;
+
+    if (currentStep === 2) {
+      narrateIfEnabled(
+        'Great road! Now add a triangle above it, or drag 4, sin, and 180 into the Equation Box!'
+      );
+    } else if (currentStep === 3) {
+      narrateIfEnabled(
+        'Nice triangle! Pick Drag to pull the top peak up or down and watch angle theta change.'
+      );
+    } else if (currentStep === 4) {
+      narrateIfEnabled('Your bridge is super strong! Hit Drive Car to test it!');
+    }
+  }, [activeView, activeLevelId, simPhase, currentStep]);
+
+  if (activeView !== 'build' || activeLevelId !== 'tutorial' || simPhase !== 'idle') {
+    return null;
+  }
 
   const autoDrawRoad = () => {
+    soundEngine.playDrop();
     const midId = addOrGetJoint(0, 0);
     addBeamBetween('anchor-left', midId);
     addBeamBetween(midId, 'anchor-right');
   };
 
   const autoAddTriangle = () => {
+    soundEngine.playDrop();
     const firstBeam = beams.find((b) => b.isDeck);
     if (firstBeam) {
       const midJoint = joints.find((j) => Math.abs(j.x) < 1 && !j.isAnchor);
@@ -70,25 +105,74 @@ export function TutorialOverlay() {
     }
   };
 
+  const speakCurrentStep = () => {
+    if (isSpeaking) {
+      stopVoice();
+      return;
+    }
+    if (currentStep === 1) {
+      void speakWithElevenLabs(
+        'Step 1: Draw a flat road deck from the left cliff anchor, to the center, and then to the right cliff anchor — or click Draw Road right above!'
+      );
+    } else if (currentStep === 2) {
+      void speakWithElevenLabs(
+        'Step 2: Flat beams collapse! Connect beams up to the center peak at 0 comma 4.5 to build triangles, or fill in the Equation Box on the right.'
+      );
+    } else if (currentStep === 3) {
+      void speakWithElevenLabs(
+        'Step 3: Pick the Drag tool and pull the top peak up or down to see how angle theta and beam forces change!'
+      );
+    } else {
+      void speakWithElevenLabs(
+        'Step 4: Your triangle bridge is strong! Click Drive Car now to test it across the gap.'
+      );
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: -10 }}
       animate={{ opacity: 1, y: 0 }}
-      className="pointer-events-auto fixed top-16 left-1/2 z-20 w-[520px] max-w-[92vw] -translate-x-1/2"
+      className="pointer-events-auto fixed top-16 left-1/2 z-20 w-[560px] max-w-[94vw] -translate-x-1/2"
     >
       <div className="studio-panel rounded-2xl px-4 py-3 text-xs text-[#F4F1EA]">
-        {/* Header + 4 Step Pills */}
+        {/* Header + 4 Step Pills + Voice Controls */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-bold">
+          <div className="flex items-center gap-2 font-bold">
             <GraduationCap className="h-4 w-4 text-[#D99B26]" />
-            <span>Tutorial · Step {currentStep}/4</span>
+            <span>Tutorial · {currentStep}/4</span>
+            <button
+              type="button"
+              onClick={speakCurrentStep}
+              title="Hear this step explained aloud"
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                isSpeaking
+                  ? 'bg-[#E05A47] text-white'
+                  : 'bg-[#D99B26]/20 text-[#FCD34D] hover:bg-[#D99B26]/35'
+              }`}
+            >
+              {isSpeaking ? (
+                <Square className="h-2.5 w-2.5 fill-current" />
+              ) : (
+                <Volume2 className="h-3 w-3" />
+              )}
+              <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void speakWithElevenLabs(HOW_TO_PLAY_SCRIPT)}
+              title="Hear full 4-step guide"
+              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-stone-200 hover:bg-white/20"
+            >
+              <span>Guide</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-1">
             {[
               { num: 1, label: 'Road', done: step1Done },
               { num: 2, label: 'Triangle', done: step2Done },
-              { num: 3, label: 'Drag θ', done: step3Done },
+              { num: 3, label: 'Angle θ', done: step3Done },
               { num: 4, label: 'Drive', done: false },
             ].map((s) => (
               <span
@@ -112,8 +196,8 @@ export function TutorialOverlay() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-black/35 px-3 py-2">
           {currentStep === 1 && (
             <>
-              <p className="flex-1 text-stone-300">
-                Draw a road from left cliff → center → right cliff (or type a trig formula in the Equation Box on the right!).
+              <p className="flex-1 text-stone-200">
+                Draw a road across the cliffs.
               </p>
               <button
                 type="button"
@@ -128,8 +212,8 @@ export function TutorialOverlay() {
 
           {currentStep === 2 && (
             <>
-              <p className="flex-1 text-stone-300">
-                Flat beams collapse! Connect beams up to `(0, 4.5)` to make triangles — or click Eye in Equation Box!
+              <p className="flex-1 text-stone-200">
+                Add triangles or fill Equation tiles.
               </p>
               <button
                 type="button"
@@ -144,8 +228,8 @@ export function TutorialOverlay() {
 
           {currentStep === 3 && (
             <>
-              <p className="flex-1 text-stone-300">
-                Pick <strong className="text-white">Drag</strong> and move the peak up/down to watch angle θ & stress change!
+              <p className="flex-1 text-stone-200">
+                Drag peak to adjust θ.
               </p>
               <div className="flex shrink-0 gap-1.5">
                 <button
@@ -153,7 +237,7 @@ export function TutorialOverlay() {
                   onClick={() => setActiveTool('move')}
                   className="rounded-xl bg-white/10 px-2.5 py-1.5 font-semibold text-white hover:bg-white/20"
                 >
-                  Pick Drag
+                  Drag
                 </button>
                 <button
                   type="button"
@@ -169,8 +253,8 @@ export function TutorialOverlay() {
 
           {currentStep === 4 && (
             <>
-              <p className="flex-1 text-stone-300">
-                Ready! Click <strong className="text-[#6EE7B7]">Drive!</strong> to send the Car across your triangle bridge.
+              <p className="flex-1 text-stone-200">
+                Ready — test the bridge!
               </p>
               <button
                 type="button"
@@ -178,7 +262,7 @@ export function TutorialOverlay() {
                 className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2E9E78] px-3.5 py-1.5 font-bold text-white hover:bg-[#35B288]"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Drive Car</span>
+                <span>Drive</span>
               </button>
             </>
           )}

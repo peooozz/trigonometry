@@ -110,7 +110,7 @@ export const useGraphicsStore = create<GraphicsState>((set) => ({
   cameraMode: 'build',
   idleOrbit: true,
   resetCounter: 0,
-  previewGapWidth: 14,
+  previewGapWidth: 12,
   previewRightOffsetY: 0,
   telemetry: {
     fps: 60,
@@ -145,7 +145,8 @@ export function getActiveTerrainSpec(gapWidth: number, rightOffsetY: number, wor
     'mountain-pass': 14.0,
     'storm-coast': 10.5,
   };
-  const valleyDepth = valleyDepthByWorld[worldId];
+  const extraDepth = Math.max(0, gapWidth - 20) * 0.25;
+  const valleyDepth = Math.round((valleyDepthByWorld[worldId] + extraDepth) * 10) / 10;
   return {
     gapWidth,
     leftAnchorY: 0,

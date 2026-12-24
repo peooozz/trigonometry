@@ -122,4 +122,48 @@ describe('TrussSolver — Exact Trig & Equilibrium', () => {
       }
     }
   });
+
+  it('verifies Level 1 (1 missing beam) and Level 2 (flat peak drag) progression mechanics', () => {
+    // Level 1: incomplete until 1 missing beam connects peak -> right anchor
+    const l1 = GAME_LEVELS.find((l) => l.id === 'level-1')!;
+    const l1Spec = getActiveTerrainSpec(l1.gapWidth, l1.rightOffsetY, l1.worldId);
+    const l1Start = buildBlueprintForSpec('starter-l1-almost', l1Spec);
+    const l1Before = solveTruss(l1Start.joints, l1Start.beams, l1Spec, {
+      x: 0,
+      weightKN: VEHICLES.car.weightKN,
+    });
+    expect(l1Before.isStable).toBe(false);
+
+    const l1Fixed = solveTruss(
+      l1Start.joints,
+      [
+        ...l1Start.beams,
+        { id: 'b-last', startJointId: 'j-peak', endJointId: 'anchor-right', material: 'wood' },
+      ],
+      l1Spec,
+      { x: 0, weightKN: VEHICLES.car.weightKN }
+    );
+    expect(l1Fixed.isStable).toBe(true);
+    expect(l1Fixed.failedBeamIds).toHaveLength(0);
+
+    // Level 2: flat 11-deg peak overloads under Car, dragging peak up to 4.5m makes it safe
+    const l2 = GAME_LEVELS.find((l) => l.id === 'level-2')!;
+    const l2Spec = getActiveTerrainSpec(l2.gapWidth, l2.rightOffsetY, l2.worldId);
+    const l2Start = buildBlueprintForSpec('starter-l2-flat', l2Spec);
+    const l2Flat = solveTruss(l2Start.joints, l2Start.beams, l2Spec, {
+      x: 0,
+      weightKN: VEHICLES.car.weightKN,
+    });
+    expect(l2Flat.failedBeamIds.length).toBeGreaterThan(0);
+
+    const raisedJoints = l2Start.joints.map((j) =>
+      j.id === 'j-peak' ? { ...j, y: 4.5 } : j
+    );
+    const l2Raised = solveTruss(raisedJoints, l2Start.beams, l2Spec, {
+      x: 0,
+      weightKN: VEHICLES.car.weightKN,
+    });
+    expect(l2Raised.isStable).toBe(true);
+    expect(l2Raised.failedBeamIds).toHaveLength(0);
+  });
 });
