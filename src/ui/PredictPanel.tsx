@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { CheckCircle2, HelpCircle, Play, Volume2, X, XCircle } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { CheckCircle2, HelpCircle, Play, Sparkles, Volume2, X, XCircle } from 'lucide-react';
 import { narrateIfEnabled, speakWithElevenLabs } from '../audio/elevenLabsVoice';
 import { soundEngine } from '../audio/soundEngine';
 import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
@@ -21,41 +21,51 @@ export function PredictPanel() {
 
   const [showHint, setShowHint] = useState(false);
 
-  if (simPhase !== 'predict' || !predictQuestion) return null;
-
+  const isOpen = simPhase === 'predict' && Boolean(predictQuestion);
   const spec = getActiveTerrainSpec(previewGapWidth, previewRightOffsetY, worldId);
   const answered = predictionCorrect !== null;
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="studio-panel w-full max-w-md rounded-3xl p-6 text-[#F4F1EA]"
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <span className="rounded-full bg-[#D99B26]/20 px-3 py-1 text-[11px] font-bold tracking-wide uppercase text-[#D99B26]">
-            Predict
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => void speakWithElevenLabs(predictQuestion.prompt)}
-              title="Read question aloud"
-              className="flex items-center gap-1 rounded-full bg-pink-500/20 px-2.5 py-1 text-[11px] font-bold text-pink-200 hover:bg-pink-500/30"
-            >
-              <Volume2 className="h-3.5 w-3.5" />
-              <span>Read</span>
-            </button>
-            <button
-              type="button"
-              onClick={stopAndReturnToBuild}
-              className="rounded-full p-1.5 text-stone-400 hover:bg-white/10 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
+    <AnimatePresence>
+      {isOpen && predictQuestion && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.88, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 14 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 26, mass: 0.82 }}
+            className="playful-card w-full max-w-md rounded-3xl border-[#F59E0B]/40 p-6 text-[#F4F1EA]"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#F59E0B] to-[#EC4899] px-3 py-1 text-[11px] font-extrabold tracking-wide uppercase text-white shadow">
+                <Sparkles className="h-3.5 w-3.5" />
+                Predict & Win Star
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void speakWithElevenLabs(predictQuestion.prompt)}
+                  title="Read question aloud"
+                  className="candy-btn flex items-center gap-1 rounded-full border border-pink-400/50 bg-pink-500/25 px-3 py-1 text-[11px] font-bold text-pink-100 hover:bg-pink-500/35"
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                  <span>Read</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={stopAndReturnToBuild}
+                  className="rounded-full bg-white/10 p-1.5 text-stone-300 hover:bg-white/20 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
 
         <p className="text-sm font-medium leading-relaxed text-[#F4F1EA]">
           {predictQuestion.prompt}
@@ -66,13 +76,19 @@ export function PredictPanel() {
         </div>
 
         {/* 3 Bouncy Tap Choices */}
-        <div className="grid grid-cols-3 gap-2">
-          {predictQuestion.choices.map((val) => {
+        <div className="grid grid-cols-3 gap-2.5">
+          {predictQuestion.choices.map((val, idx) => {
             const isCorrectChoice = Math.abs(val - predictQuestion.correctValue) <= 0.6;
+            const palette =
+              idx === 0
+                ? 'border-sky-400/50 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30'
+                : idx === 1
+                  ? 'border-violet-400/50 bg-violet-500/20 text-violet-100 hover:bg-violet-500/30'
+                  : 'border-amber-400/50 bg-amber-500/20 text-amber-100 hover:bg-amber-500/30';
             return (
               <motion.button
                 key={val}
-                whileHover={answered ? undefined : { scale: 1.05, y: -2 }}
+                whileHover={answered ? undefined : { scale: 1.06, y: -2 }}
                 whileTap={answered ? undefined : { scale: 0.94 }}
                 type="button"
                 disabled={answered}
@@ -87,11 +103,11 @@ export function PredictPanel() {
                     );
                   }
                 }}
-                className={`rounded-xl border border-b-2 py-2.5 font-mono text-sm font-bold transition ${
+                className={`candy-btn rounded-2xl border py-3 font-mono text-sm font-extrabold transition ${
                   !answered
-                    ? 'border-white/20 bg-white/10 text-[#F4F1EA] hover:border-[#D99B26] hover:bg-white/15'
+                    ? palette
                     : isCorrectChoice
-                      ? 'border-[#2E9E78] bg-[#2E9E78]/25 text-[#6EE7B7]'
+                      ? 'border-[#34D399] bg-[#10B981]/30 text-[#A7F3D0] shadow-lg shadow-emerald-500/20'
                       : 'border-white/10 bg-black/25 text-stone-500'
                 }`}
               >
@@ -147,17 +163,19 @@ export function PredictPanel() {
           <button
             type="button"
             onClick={() => startDriveNow(spec)}
-            className={`flex w-full items-center justify-center gap-2 rounded-2xl py-2.5 text-xs font-bold transition ${
+            className={`candy-btn flex w-full items-center justify-center gap-2 rounded-2xl border py-3 text-xs font-extrabold transition ${
               answered
-                ? 'bg-[#2E9E78] text-white hover:bg-[#35B288]'
-                : 'bg-white/10 text-stone-300 hover:bg-white/15 hover:text-white'
+                ? 'border-emerald-700 bg-gradient-to-r from-[#10B981] to-[#14B8A6] text-white shadow-lg shadow-emerald-500/25'
+                : 'border-white/20 bg-white/12 text-stone-200 hover:bg-white/20 hover:text-white'
             }`}
           >
             <Play className="h-3.5 w-3.5 fill-current" />
-            <span>{answered ? 'Drive!' : 'Skip'}</span>
+            <span>{answered ? 'Drive Across!' : 'Skip & Drive'}</span>
           </button>
         </div>
-      </motion.div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -131,13 +131,13 @@ export function BuildToolbar() {
       {/* Compact 1-line Mission Pill (yields to Tutorial bar in tutorial) */}
       {activeLevelId !== 'tutorial' && (
         <div className="pointer-events-none fixed top-16 left-1/2 z-20 hidden -translate-x-1/2 md:block">
-          <div className="studio-pill pointer-events-auto flex items-center gap-2.5 rounded-full px-3.5 py-1 text-xs">
-            <span className="rounded-full bg-[#D99B26]/20 px-2 py-0.5 text-[10px] font-bold text-[#D99B26]">
+          <div className="studio-pill pointer-events-auto flex items-center gap-2.5 rounded-full border-sky-400/35 px-3.5 py-1 text-xs">
+            <span className="rounded-full bg-gradient-to-r from-[#F59E0B] to-[#EC4899] px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow">
               L{level.number}
             </span>
-            <span className="font-semibold text-stone-200">{level.title}</span>
-            <span className="text-white/20">•</span>
-            <KaTeXMath latex={level.trigFormulaLatex} className="text-[#D99B26]" />
+            <span className="font-bold text-stone-100">{level.title}</span>
+            <span className="text-white/25">•</span>
+            <KaTeXMath latex={level.trigFormulaLatex} className="text-[#FDE047]" />
             <button
               type="button"
               onClick={() => {
@@ -145,7 +145,7 @@ export function BuildToolbar() {
                 void speakWithElevenLabs(level.voiceTip);
               }}
               title="Hear level tip aloud"
-              className="ml-0.5 rounded-full bg-white/10 p-1 text-stone-200 transition hover:bg-[#D99B26] hover:text-[#14171C]"
+              className="ml-0.5 rounded-full bg-pink-500/25 p-1 text-pink-100 transition hover:bg-[#EC4899] hover:text-white"
             >
               <Volume2 className="h-3.5 w-3.5" />
             </button>
@@ -248,9 +248,9 @@ export function BuildToolbar() {
           <button
             type="button"
             onClick={() => setTrigLensEnabled(!trigLensEnabled)}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${
               trigLensEnabled
-                ? 'bg-[#2E9E78] text-white'
+                ? 'bg-gradient-to-r from-[#10B981] to-[#14B8A6] text-white shadow'
                 : 'text-stone-300 hover:bg-white/10'
             }`}
           >
@@ -261,9 +261,9 @@ export function BuildToolbar() {
           <button
             type="button"
             onClick={() => setEquationBoxOpen(!equationBoxOpen)}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${
               equationBoxOpen
-                ? 'bg-[#D99B26] text-[#14171C]'
+                ? 'bg-gradient-to-r from-[#F59E0B] to-[#EC4899] text-white shadow'
                 : 'text-stone-300 hover:bg-white/10'
             }`}
           >
@@ -278,10 +278,10 @@ export function BuildToolbar() {
               else void speakWithElevenLabs(HOW_TO_PLAY_SCRIPT);
             }}
             title="Hear Natasha explain how to play"
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${
               isSpeaking
-                ? 'bg-[#E05A47] text-white'
-                : 'text-amber-300 hover:bg-white/10'
+                ? 'bg-[#F43F5E] text-white shadow'
+                : 'bg-pink-500/20 text-pink-200 hover:bg-pink-500/35'
             }`}
           >
             {isSpeaking ? (

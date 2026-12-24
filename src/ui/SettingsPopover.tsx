@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Accessibility, CloudSun, KeyRound, Sliders, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Accessibility, CloudSun, KeyRound, Sliders, Sparkles, X } from 'lucide-react';
 import {
-  ELEVENLABS_VOICES,
   getElevenLabsApiKey,
   setElevenLabsApiKey,
   useVoiceStore,
@@ -45,12 +44,8 @@ export function SettingsPopover() {
   const [apiKeyInput, setApiKeyInput] = useState(() => getElevenLabsApiKey());
   const [keySaved, setKeySaved] = useState(false);
 
-  const voiceId = useVoiceStore((s) => s.voiceId);
-  const setVoiceId = useVoiceStore((s) => s.setVoiceId);
   const speechSpeed = useVoiceStore((s) => s.speechSpeed);
   const setSpeechSpeed = useVoiceStore((s) => s.setSpeechSpeed);
-
-  if (!settingsOpen) return null;
 
   const effectiveTime = getEffectiveTimeOfDay(worldId, timeOfDayOverride);
 
@@ -61,13 +56,15 @@ export function SettingsPopover() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -8, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -8, scale: 0.98 }}
-      transition={{ duration: 0.16 }}
-      className="studio-panel pointer-events-auto fixed top-16 right-4 z-40 max-h-[82vh] w-80 overflow-y-auto rounded-2xl p-4 text-[#F4F1EA]"
-    >
+    <AnimatePresence>
+      {settingsOpen && (
+        <motion.div
+          initial={{ opacity: 0, y: -12, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -10, scale: 0.95 }}
+          transition={{ type: 'spring', stiffness: 420, damping: 28, mass: 0.78 }}
+          className="playful-card pointer-events-auto fixed top-16 right-4 z-40 max-h-[82vh] w-80 overflow-y-auto rounded-3xl border-[#38BDF8]/30 p-4 text-[#F4F1EA]"
+        >
       <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
         <div className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase text-stone-300">
           <Sliders className="h-3.5 w-3.5 text-[#D99B26]" />
@@ -180,25 +177,20 @@ export function SettingsPopover() {
         <div className="space-y-2 border-t border-white/10 pt-3">
           <div className="flex items-center justify-between text-[11px] font-medium text-stone-400">
             <span className="flex items-center gap-1.5">
-              <KeyRound className="h-3.5 w-3.5 text-[#D99B26]" />
+              <KeyRound className="h-3.5 w-3.5 text-[#F472B6]" />
               Voice Teacher & Key
             </span>
-            {keySaved && <span className="text-[#6EE7B7]">Saved</span>}
+            {keySaved && <span className="font-semibold text-[#6EE7B7]">Saved!</span>}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <select
-              aria-label="Voice teacher"
-              value={voiceId}
-              onChange={(e) => setVoiceId(e.target.value)}
-              className="flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-stone-200 focus:border-[#D99B26] focus:outline-none"
-            >
-              {ELEVENLABS_VOICES.map((v) => (
-                <option key={v.id} value={v.id} className="bg-[#14171C]">
-                  {v.name} ({v.role})
-                </option>
-              ))}
-            </select>
+          <div className="flex items-center justify-between rounded-xl border border-pink-400/30 bg-gradient-to-r from-pink-500/15 to-amber-500/15 px-3 py-2 text-[11px]">
+            <span className="flex items-center gap-1.5 font-bold text-pink-100">
+              <Sparkles className="h-3.5 w-3.5 text-[#FCD34D]" />
+              Natasha · Warm Indian Teacher
+            </span>
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#FCD34D]">
+              Locked
+            </span>
           </div>
 
           <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/35 p-1">
@@ -213,9 +205,9 @@ export function SettingsPopover() {
                   key={opt.label}
                   type="button"
                   onClick={() => setSpeechSpeed(opt.speed)}
-                  className={`rounded-lg py-1 text-[10px] font-medium transition ${
+                  className={`rounded-lg py-1 text-[10px] font-semibold transition ${
                     active
-                      ? 'bg-[#D99B26] font-semibold text-[#14171C]'
+                      ? 'bg-gradient-to-r from-[#F59E0B] to-[#EC4899] text-white shadow'
                       : 'text-stone-400 hover:text-white'
                   }`}
                 >
@@ -296,6 +288,8 @@ export function SettingsPopover() {
           </div>
         </div>
       </div>
-    </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

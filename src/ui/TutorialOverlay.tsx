@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, CheckCircle2, GraduationCap, Play, Sparkles, Square, Volume2 } from 'lucide-react';
 import {
   HOW_TO_PLAY_SCRIPT,
@@ -78,9 +78,7 @@ export function TutorialOverlay() {
     }
   }, [activeView, activeLevelId, simPhase, currentStep]);
 
-  if (activeView !== 'build' || activeLevelId !== 'tutorial' || simPhase !== 'idle') {
-    return null;
-  }
+  const isOpen = activeView === 'build' && activeLevelId === 'tutorial' && simPhase === 'idle';
 
   const autoDrawRoad = () => {
     soundEngine.playDrop();
@@ -130,67 +128,73 @@ export function TutorialOverlay() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="pointer-events-auto fixed top-16 left-1/2 z-20 w-[560px] max-w-[94vw] -translate-x-1/2"
-    >
-      <div className="studio-panel rounded-2xl px-4 py-3 text-xs text-[#F4F1EA]">
-        {/* Header + 4 Step Pills + Voice Controls */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-bold">
-            <GraduationCap className="h-4 w-4 text-[#D99B26]" />
-            <span>Tutorial · {currentStep}/4</span>
-            <button
-              type="button"
-              onClick={speakCurrentStep}
-              title="Hear this step explained aloud"
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
-                isSpeaking
-                  ? 'bg-[#E05A47] text-white'
-                  : 'bg-[#D99B26]/20 text-[#FCD34D] hover:bg-[#D99B26]/35'
-              }`}
-            >
-              {isSpeaking ? (
-                <Square className="h-2.5 w-2.5 fill-current" />
-              ) : (
-                <Volume2 className="h-3 w-3" />
-              )}
-              <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void speakWithElevenLabs(HOW_TO_PLAY_SCRIPT)}
-              title="Hear full 4-step guide"
-              className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-stone-200 hover:bg-white/20"
-            >
-              <span>Guide</span>
-            </button>
-          </div>
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0, y: -16, scale: 0.94 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -14, scale: 0.95 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 28, mass: 0.8 }}
+          className="pointer-events-auto fixed top-16 left-1/2 z-20 w-[560px] max-w-[94vw] -translate-x-1/2"
+        >
+          <div className="playful-card rounded-3xl border-[#38BDF8]/35 px-4 py-3 text-xs text-[#F4F1EA]">
+            {/* Header + 4 Step Pills + Voice Controls */}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-extrabold">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-[#F59E0B] to-[#EC4899] text-white shadow">
+                  <GraduationCap className="h-3.5 w-3.5" />
+                </span>
+                <span>Tutorial · {currentStep}/4</span>
+                <button
+                  type="button"
+                  onClick={speakCurrentStep}
+                  title="Hear this step explained aloud"
+                  className={`candy-btn inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                    isSpeaking
+                      ? 'border-rose-700 bg-[#F43F5E] text-white'
+                      : 'border-pink-400/40 bg-pink-500/20 text-pink-100 hover:bg-pink-500/35'
+                  }`}
+                >
+                  {isSpeaking ? (
+                    <Square className="h-2.5 w-2.5 fill-current" />
+                  ) : (
+                    <Volume2 className="h-3 w-3" />
+                  )}
+                  <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void speakWithElevenLabs(HOW_TO_PLAY_SCRIPT)}
+                  title="Hear full 4-step guide"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/12 px-2 py-0.5 text-[10px] font-semibold text-stone-100 hover:bg-white/25"
+                >
+                  <span>Guide</span>
+                </button>
+              </div>
 
-          <div className="flex items-center gap-1">
-            {[
-              { num: 1, label: 'Road', done: step1Done },
-              { num: 2, label: 'Triangle', done: step2Done },
-              { num: 3, label: 'Angle θ', done: step3Done },
-              { num: 4, label: 'Drive', done: false },
-            ].map((s) => (
-              <span
-                key={s.num}
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                  s.done
-                    ? 'bg-[#2E9E78]/25 text-[#6EE7B7]'
-                    : s.num === currentStep
-                      ? 'bg-[#D99B26]/25 text-[#FCD34D] ring-1 ring-[#D99B26]/50'
-                      : 'bg-white/5 text-stone-400'
-                }`}
-              >
-                {s.done && <CheckCircle2 className="h-3 w-3" />}
-                {s.num}. {s.label}
-              </span>
-            ))}
-          </div>
-        </div>
+              <div className="flex items-center gap-1">
+                {[
+                  { num: 1, label: 'Road', done: step1Done },
+                  { num: 2, label: 'Triangle', done: step2Done },
+                  { num: 3, label: 'Angle θ', done: step3Done },
+                  { num: 4, label: 'Drive', done: false },
+                ].map((s) => (
+                  <span
+                    key={s.num}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                      s.done
+                        ? 'bg-emerald-500/25 text-[#6EE7B7]'
+                        : s.num === currentStep
+                          ? 'bg-gradient-to-r from-[#F59E0B] to-[#EC4899] text-white shadow'
+                          : 'bg-white/8 text-stone-400'
+                    }`}
+                  >
+                    {s.done && <CheckCircle2 className="h-3 w-3" />}
+                    {s.num}. {s.label}
+                  </span>
+                ))}
+              </div>
+            </div>
 
         {/* Active Step Instruction + Quick Helper */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-black/35 px-3 py-2">
@@ -268,6 +272,8 @@ export function TutorialOverlay() {
           )}
         </div>
       </div>
-    </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -86,14 +86,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const text = rawText.slice(0, 1500);
-  const rawVoiceId = typeof body.voiceId === 'string' ? body.voiceId.trim() : DEFAULT_VOICE_ID;
-  const voiceId = /^[a-zA-Z0-9_-]{4,64}$/.test(rawVoiceId) ? rawVoiceId : DEFAULT_VOICE_ID;
   const rawSpeed = typeof body.speed === 'number' ? body.speed : 0.86;
   const speed = Math.min(1.2, Math.max(0.7, Number.isFinite(rawSpeed) ? rawSpeed : 0.86));
 
   try {
     const upstream = await fetch(
-      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(DEFAULT_VOICE_ID)}`,
       {
         method: 'POST',
         headers: {
@@ -105,9 +103,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           text,
           model_id: 'eleven_turbo_v2_5',
           voice_settings: {
-            stability: 0.64,
-            similarity_boost: 0.8,
-            style: 0.22,
+            stability: 0.68,
+            similarity_boost: 0.82,
+            style: 0.24,
             use_speaker_boost: true,
             speed,
           },

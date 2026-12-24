@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   Award,
@@ -7,13 +7,13 @@ import {
   Loader2,
   Pause,
   Play,
+  Sparkles,
   Square,
   Volume2,
   X,
   XCircle,
 } from 'lucide-react';
 import {
-  ELEVENLABS_VOICES,
   speakWithElevenLabs,
   stopVoice,
   useVoiceStore,
@@ -31,12 +31,48 @@ import { KaTeXMath } from './KaTeXMath';
 
 type GuideTab = 'triangle' | 'circle' | 'forces' | 'cables' | 'quiz';
 
-const TABS: { id: GuideTab; label: string; levelId: string }[] = [
-  { id: 'triangle', label: 'P · B · H', levelId: 'level-1' },
-  { id: 'circle', label: 'Circle & Wave', levelId: 'level-1' },
-  { id: 'forces', label: 'Force Split', levelId: 'level-5' },
-  { id: 'cables', label: 'Cables', levelId: 'level-8' },
-  { id: 'quiz', label: 'Quick Quiz', levelId: 'level-9' },
+const TABS: {
+  id: GuideTab;
+  label: string;
+  levelId: string;
+  activeGrad: string;
+  badgeColor: string;
+}[] = [
+  {
+    id: 'triangle',
+    label: 'P · B · H',
+    levelId: 'level-1',
+    activeGrad: 'from-[#0EA5E9] to-[#06B6D4] border-sky-700',
+    badgeColor: '#38BDF8',
+  },
+  {
+    id: 'circle',
+    label: 'Circle & Wave',
+    levelId: 'level-1',
+    activeGrad: 'from-[#6366F1] to-[#A855F7] border-indigo-700',
+    badgeColor: '#A78BFA',
+  },
+  {
+    id: 'forces',
+    label: 'Force Split',
+    levelId: 'level-5',
+    activeGrad: 'from-[#F97316] to-[#F59E0B] border-orange-700',
+    badgeColor: '#FDBA74',
+  },
+  {
+    id: 'cables',
+    label: 'Cables',
+    levelId: 'level-8',
+    activeGrad: 'from-[#10B981] to-[#14B8A6] border-emerald-700',
+    badgeColor: '#6EE7B7',
+  },
+  {
+    id: 'quiz',
+    label: 'Quick Quiz',
+    levelId: 'level-9',
+    activeGrad: 'from-[#EC4899] to-[#F43F5E] border-pink-700',
+    badgeColor: '#F472B6',
+  },
 ];
 
 const EXACT_RATIOS: Record<number, { sin: string; cos: string; tan: string }> = {
@@ -130,6 +166,8 @@ export function TrigGuideModal() {
 
   const [tab, setTab] = useState<GuideTab>('triangle');
   const [angleDeg, setAngleDeg] = useState(30);
+  const [anglePlaying, setAnglePlaying] = useState(false);
+  const angleDirRef = useRef<1 | -1>(1);
   const [beamLen, setBeamLen] = useState(10);
 
   // Unit circle & wave explorer state
@@ -140,21 +178,47 @@ export function TrigGuideModal() {
   const [quizIdx, setQuizIdx] = useState(0);
   const [chosenQuizOpt, setChosenQuizOpt] = useState<number | null>(null);
 
-  // ElevenLabs Girl Voice state synced with global store
+  // ElevenLabs Natasha voice state synced with global store
   const voiceId = useVoiceStore((s) => s.voiceId);
-  const setVoiceIdState = useVoiceStore((s) => s.setVoiceId);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
   const [voiceDetail, setVoiceDetail] = useState<string>('');
   const [autoSpeak, setAutoSpeak] = useState(false);
 
-  // Stop voice if user closes Trig Lab
+  // Stop voice and sweep timers if user closes Trig Lab
   useEffect(() => {
     if (activeView !== 'guide') {
       stopVoice();
       setVoiceStatus('idle');
       setWavePlaying(false);
+      setAnglePlaying(false);
     }
   }, [activeView]);
+
+  // Smooth live "Animate θ" sweep on Triangle / Forces / Cables tabs
+  useEffect(() => {
+    if (
+      !anglePlaying ||
+      activeView !== 'guide' ||
+      (tab !== 'triangle' && tab !== 'forces' && tab !== 'cables')
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAngleDeg((prev) => {
+        const next = prev + angleDirRef.current * 2;
+        if (next >= 75) {
+          angleDirRef.current = -1;
+          return 75;
+        }
+        if (next <= 15) {
+          angleDirRef.current = 1;
+          return 15;
+        }
+        return next;
+      });
+    }, 55);
+    return () => window.clearInterval(timer);
+  }, [anglePlaying, tab, activeView]);
 
   // Animate Unit Circle -> Sine Wave trace
   useEffect(() => {
@@ -201,8 +265,7 @@ export function TrigGuideModal() {
     }
   }, [tab, autoSpeak, activeView]);
 
-  if (activeView !== 'guide') return null;
-
+  const isOpen = activeView === 'guide';
   const rad = degToRad(angleDeg);
   const baseB = beamLen * Math.cos(rad);
   const perpP = beamLen * Math.sin(rad);
@@ -283,145 +346,151 @@ export function TrigGuideModal() {
     })
     .join(' ');
 
-  const activeVoiceName =
-    ELEVENLABS_VOICES.find((v) => v.id === voiceId)?.name ?? ELEVENLABS_VOICES[0].name;
+  const activeVoiceName = 'Natasha';
   const isBusyVoice =
     voiceStatus === 'loading' || voiceStatus === 'speaking' || voiceStatus === 'fallback';
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="studio-panel max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl p-5 text-[#F4F1EA] sm:p-6"
-      >
-        {/* Header */}
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-xl font-bold tracking-tight">
-              Trig Lab
-            </h2>
-            <p className="text-xs text-stone-400">
-              Interactive Visual Sandbox
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              stopVoice();
-              setActiveView('build');
-            }}
-            className="rounded-full p-2 text-stone-400 transition hover:bg-white/10 hover:text-white"
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.92, y: 14 }}
+            transition={{ type: 'spring', stiffness: 390, damping: 26, mass: 0.85 }}
+            className="playful-card max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border-2 border-[#38BDF8]/35 p-5 text-[#F4F1EA] sm:p-6"
           >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* ElevenLabs Girl Voice Teacher Bar */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pink-400/35 bg-gradient-to-r from-pink-500/10 via-black/40 to-amber-500/10 px-3.5 py-2.5">
-          <div className="flex items-center gap-2.5">
-            <motion.button
-              whileHover={{ scale: 1.06, y: -1 }}
-              whileTap={{ scale: 0.94 }}
-              type="button"
-              onClick={() => {
-                soundEngine.playPop(640);
-                handleSpeak();
-              }}
-              className={`flex items-center gap-1.5 rounded-full border-b-2 px-4 py-1.5 text-xs font-extrabold transition ${
-                isBusyVoice
-                  ? 'border-rose-800 bg-[#E05A47] text-white'
-                  : 'border-pink-700 bg-gradient-to-r from-[#EC4899] to-[#D99B26] text-white shadow-md'
-              }`}
-            >
-              {voiceStatus === 'loading' ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : isBusyVoice ? (
-                <Square className="h-3 w-3 fill-current" />
-              ) : (
-                <Volume2 className="h-3.5 w-3.5" />
-              )}
-              <span>
-                {voiceStatus === 'loading'
-                  ? 'Speaking...'
-                  : isBusyVoice
-                    ? `Stop ${activeVoiceName}`
-                    : `Ask ${activeVoiceName} to Explain`}
-              </span>
-            </motion.button>
-
-            {isBusyVoice && (
-              <div className="flex h-4 items-end gap-0.5">
-                {[0.5, 1, 0.7, 0.9, 0.6].map((h, idx) => (
-                  <motion.span
-                    key={idx}
-                    animate={{ scaleY: [0.35, h, 0.35] }}
-                    transition={{
-                      repeat: Infinity,
-                      duration: 0.6,
-                      delay: idx * 0.1,
-                    }}
-                    className="h-3.5 w-1 origin-bottom rounded-full bg-[#EC4899]"
-                  />
-                ))}
+            {/* Header */}
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-gradient-to-br from-[#38BDF8] via-[#8B5CF6] to-[#EC4899] text-white shadow-md">
+                  <Sparkles className="h-4.5 w-4.5" />
+                </div>
+                <div>
+                  <h2 className="bg-gradient-to-r from-[#FDE047] via-[#F472B6] to-[#38BDF8] bg-clip-text text-xl font-black tracking-tight text-transparent">
+                    Colorful Trig Lab
+                  </h2>
+                  <p className="text-xs font-medium text-stone-300">
+                    Play with Angles, Triangles, Forces & Waves
+                  </p>
+                </div>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={() => {
+                  stopVoice();
+                  setActiveView('build');
+                }}
+                className="rounded-full bg-white/10 p-2 text-stone-300 transition hover:bg-white/20 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-            <span className="text-[11px] font-medium text-stone-300">
-              {voiceDetail || `${activeVoiceName} · Voice Guide Ready`}
-            </span>
-          </div>
+            {/* Single Locked Natasha Voice Teacher Bar */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-pink-400/40 bg-gradient-to-r from-pink-500/20 via-purple-500/15 to-amber-500/20 px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <motion.button
+                  whileHover={{ scale: 1.06, y: -1 }}
+                  whileTap={{ scale: 0.94 }}
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playPop(640);
+                    handleSpeak();
+                  }}
+                  className={`candy-btn flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-xs font-extrabold transition ${
+                    isBusyVoice
+                      ? 'border-rose-800 bg-[#F43F5E] text-white'
+                      : 'border-pink-700 bg-gradient-to-r from-[#EC4899] via-[#F59E0B] to-[#EC4899] text-white shadow-md'
+                  }`}
+                >
+                  {voiceStatus === 'loading' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : isBusyVoice ? (
+                    <Square className="h-3 w-3 fill-current" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {voiceStatus === 'loading'
+                      ? 'Speaking...'
+                      : isBusyVoice
+                        ? `Stop ${activeVoiceName}`
+                        : `Ask ${activeVoiceName} to Explain`}
+                  </span>
+                </motion.button>
 
-          <div className="flex items-center gap-2 text-xs">
-            <select
-              aria-label="Teacher voice"
-              value={voiceId}
-              onChange={(e) => {
-                setVoiceIdState(e.target.value);
-              }}
-              className="rounded-lg border border-white/10 bg-[#14171C] px-2 py-1 text-[11px] text-stone-200 focus:outline-none"
-            >
-              {ELEVENLABS_VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name} ({v.role})
-                </option>
-              ))}
-            </select>
+                {isBusyVoice && (
+                  <div className="flex h-4 items-end gap-0.5">
+                    {[0.5, 1, 0.7, 0.9, 0.6].map((h, idx) => (
+                      <motion.span
+                        key={idx}
+                        animate={{ scaleY: [0.35, h, 0.35] }}
+                        transition={{
+                          repeat: Infinity,
+                          duration: 0.55,
+                          delay: idx * 0.09,
+                        }}
+                        className="h-3.5 w-1 origin-bottom rounded-full bg-[#F472B6]"
+                      />
+                    ))}
+                  </div>
+                )}
 
-            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-stone-300">
-              <input
-                type="checkbox"
-                checked={autoSpeak}
-                onChange={(e) => setAutoSpeak(e.target.checked)}
-                className="accent-[#EC4899]"
-              />
-              Auto-Voice
-            </label>
-          </div>
-        </div>
+                <span className="text-[11px] font-semibold text-pink-100">
+                  {voiceDetail || 'Natasha · Calm Indian Teacher'}
+                </span>
+              </div>
 
-        {/* 5 Bouncy Interactive Tabs */}
-        <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-2xl bg-black/35 p-1.5 sm:grid-cols-5">
-          {TABS.map((t) => (
-            <motion.button
-              key={t.id}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={() => {
-                soundEngine.playPop(590);
-                setTab(t.id);
-              }}
-              className={`rounded-xl py-2 text-[11px] font-bold transition ${
-                tab === t.id
-                  ? 'bg-[#F4F1EA] text-[#14171C] shadow'
-                  : 'text-stone-300 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              {t.label}
-            </motion.button>
-          ))}
-        </div>
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="rounded-full border border-pink-400/35 bg-black/30 px-2.5 py-1 text-[10px] font-bold text-[#FDE047]">
+                  Voice: Natasha
+                </span>
+
+                <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-stone-200">
+                  <input
+                    type="checkbox"
+                    checked={autoSpeak}
+                    onChange={(e) => setAutoSpeak(e.target.checked)}
+                    className="accent-[#EC4899]"
+                  />
+                  Auto-Voice
+                </label>
+              </div>
+            </div>
+
+            {/* 5 Vibrant Candy Interactive Tabs */}
+            <div className="mb-4 grid grid-cols-2 gap-2 rounded-2xl bg-black/35 p-1.5 sm:grid-cols-5">
+              {TABS.map((t) => {
+                const active = tab === t.id;
+                return (
+                  <motion.button
+                    key={t.id}
+                    whileHover={{ scale: 1.04 }}
+                    whileTap={{ scale: 0.95 }}
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playPop(590);
+                      setTab(t.id);
+                    }}
+                    className={`rounded-xl border py-2 text-[11px] font-extrabold transition ${
+                      active
+                        ? `candy-btn bg-gradient-to-r ${t.activeGrad} text-white shadow-lg`
+                        : 'border-transparent text-stone-300 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    {t.label}
+                  </motion.button>
+                );
+              })}
+            </div>
 
         {/* Body Content */}
         {tab === 'circle' ? (
@@ -440,14 +509,20 @@ export function TrigGuideModal() {
                 </defs>
                 <rect width="340" height="210" fill="url(#circle-grid)" rx="12" />
 
-                {/* Unit Circle */}
+                {/* Unit Circle & Filled Wedge */}
+                <path
+                  d={`M ${circleCx} ${circleCy} L ${circleCx + 24} ${circleCy} A 24 24 0 0 0 ${
+                    circleCx + 24 * Math.cos(waveRad)
+                  } ${circleCy - 24 * Math.sin(waveRad)} Z`}
+                  fill="rgba(251, 191, 36, 0.25)"
+                />
                 <circle
                   cx={circleCx}
                   cy={circleCy}
                   r={circleR}
-                  fill="none"
-                  stroke="#475569"
-                  strokeWidth="1.5"
+                  fill="rgba(99, 102, 241, 0.08)"
+                  stroke="#64748B"
+                  strokeWidth="1.75"
                 />
                 <line
                   x1={circleCx - circleR - 8}
@@ -508,7 +583,7 @@ export function TrigGuideModal() {
                 <button
                   type="button"
                   onClick={() => setWavePlaying(!wavePlaying)}
-                  className="flex items-center gap-1 rounded-xl bg-[#F4F1EA] px-3 py-1.5 text-xs font-bold text-[#14171C]"
+                  className="candy-btn flex items-center gap-1 rounded-xl border border-indigo-700 bg-gradient-to-r from-[#6366F1] to-[#A855F7] px-3 py-1.5 text-xs font-extrabold text-white shadow"
                 >
                   {wavePlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                   <span>{wavePlaying ? 'Pause' : 'Animate'}</span>
@@ -554,7 +629,7 @@ export function TrigGuideModal() {
               <button
                 type="button"
                 onClick={tryInLab}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F4F1EA] py-3 text-xs font-bold text-[#14171C] transition hover:bg-white"
+                className="candy-btn flex w-full items-center justify-center gap-2 rounded-2xl border border-indigo-700 bg-gradient-to-r from-[#6366F1] via-[#A855F7] to-[#EC4899] py-3 text-xs font-extrabold text-white shadow-lg"
               >
                 <span>Try Level {targetLevel.number}: {targetLevel.title}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -592,27 +667,29 @@ export function TrigGuideModal() {
                     const isRight = idx === currentQuiz.correctIdx;
                     const isPicked = idx === chosenQuizOpt;
                     return (
-                      <button
+                      <motion.button
                         key={choice}
+                        whileHover={answered ? undefined : { scale: 1.02, x: 2 }}
+                        whileTap={answered ? undefined : { scale: 0.98 }}
                         type="button"
                         disabled={answered}
                         onClick={() => answerQuiz(idx)}
-                        className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                        className={`candy-btn flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
                           !answered
-                            ? 'border-white/15 bg-white/5 hover:border-[#D99B26] hover:bg-white/10'
+                            ? 'border-sky-400/30 bg-sky-500/12 text-sky-50 hover:border-pink-400 hover:bg-pink-500/20'
                             : isRight
-                              ? 'border-[#2E9E78] bg-[#2E9E78]/20 text-[#6EE7B7]'
+                              ? 'border-emerald-400 bg-emerald-500/25 text-[#A7F3D0]'
                               : isPicked
-                                ? 'border-[#E05A47] bg-[#E05A47]/20 text-[#FCA5A5]'
+                                ? 'border-rose-400 bg-rose-500/25 text-[#FECDD3]'
                                 : 'border-white/5 bg-black/20 text-stone-500'
                         }`}
                       >
                         <span>{choice}</span>
-                        {answered && isRight && <CheckCircle2 className="h-4 w-4 text-[#2E9E78]" />}
+                        {answered && isRight && <CheckCircle2 className="h-4 w-4 text-[#34D399]" />}
                         {answered && isPicked && !isRight && (
-                          <XCircle className="h-4 w-4 text-[#E05A47]" />
+                          <XCircle className="h-4 w-4 text-[#FB7185]" />
                         )}
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -687,7 +764,7 @@ export function TrigGuideModal() {
               <button
                 type="button"
                 onClick={tryInLab}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#F4F1EA] py-3 text-xs font-bold text-[#14171C] transition hover:bg-white"
+                className="candy-btn flex w-full items-center justify-center gap-2 rounded-2xl border border-pink-700 bg-gradient-to-r from-[#EC4899] to-[#F43F5E] py-3 text-xs font-extrabold text-white shadow-lg"
               >
                 <span>Play {targetLevel.tierLabel}: {targetLevel.title}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -696,27 +773,68 @@ export function TrigGuideModal() {
           </div>
         ) : (
           <div className="grid gap-5 md:grid-cols-2">
-            <div className="flex flex-col justify-between rounded-2xl border border-white/10 bg-[#0D1014] p-3">
+            <div className="flex flex-col justify-between rounded-2xl border border-white/15 bg-[#0E1320] p-3 shadow-inner">
               <svg viewBox="0 0 340 210" className="h-48 w-full">
                 <defs>
                   <pattern id="trig-grid" width="20" height="20" patternUnits="userSpaceOnUse">
                     <path
                       d="M 20 0 L 0 0 0 20"
                       fill="none"
-                      stroke="rgba(255,255,255,0.05)"
+                      stroke="rgba(148,163,184,0.09)"
                       strokeWidth="1"
                     />
                   </pattern>
+                  <linearGradient id="tri-fill" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#F472B6" stopOpacity="0.18" />
+                  </linearGradient>
                 </defs>
                 <rect width="340" height="210" fill="url(#trig-grid)" rx="12" />
+
+                {/* Filled colorful right triangle area */}
+                <polygon
+                  points={`${originX},${originY} ${tipX},${originY} ${tipX},${tipY}`}
+                  fill="url(#tri-fill)"
+                />
+                {/* Filled sunny angle wedge sector */}
+                <path
+                  d={`M ${originX} ${originY} L ${originX + 34} ${originY} A 34 34 0 0 0 ${
+                    originX + 34 * Math.cos(rad)
+                  } ${originY - 34 * Math.sin(rad)} Z`}
+                  fill="rgba(251, 191, 36, 0.28)"
+                />
+
+                {/* Cable tower guide on cables tab */}
+                {tab === 'cables' && (
+                  <>
+                    <line
+                      x1={originX - 8}
+                      y1={originY}
+                      x2={tipX + 18}
+                      y2={originY}
+                      stroke="#64748B"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={tipX}
+                      y1={originY + 8}
+                      x2={tipX}
+                      y2={tipY - 12}
+                      stroke="#CBD5E1"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                    />
+                  </>
+                )}
 
                 <line
                   x1={originX}
                   y1={originY}
                   x2={tipX}
                   y2={originY}
-                  stroke="#2E9E78"
-                  strokeWidth="3"
+                  stroke="#34D399"
+                  strokeWidth="3.5"
                   strokeDasharray="6 4"
                 />
                 <line
@@ -724,8 +842,8 @@ export function TrigGuideModal() {
                   y1={originY}
                   x2={tipX}
                   y2={tipY}
-                  stroke="#E07B39"
-                  strokeWidth="3"
+                  stroke="#FB923C"
+                  strokeWidth="3.5"
                   strokeDasharray="6 4"
                 />
                 <line
@@ -733,10 +851,32 @@ export function TrigGuideModal() {
                   y1={originY}
                   x2={tipX}
                   y2={tipY}
-                  stroke="#3B7DD8"
-                  strokeWidth="5"
+                  stroke={
+                    tab === 'cables'
+                      ? cableT > 130
+                        ? '#F43F5E'
+                        : cableT > 80
+                          ? '#FBBF24'
+                          : '#2DD4BF'
+                      : '#38BDF8'
+                  }
+                  strokeWidth="5.5"
                   strokeLinecap="round"
                 />
+                {/* Force vector arrows on forces tab */}
+                {tab === 'forces' && (
+                  <>
+                    <line
+                      x1={tipX}
+                      y1={originY}
+                      x2={tipX}
+                      y2={tipY - 14}
+                      stroke="#FBBF24"
+                      strokeWidth="2.5"
+                    />
+                    <circle cx={tipX} cy={tipY - 14} r="3.5" fill="#FBBF24" />
+                  </>
+                )}
                 <rect
                   x={tipX - 10}
                   y={originY - 10}
@@ -751,10 +891,10 @@ export function TrigGuideModal() {
                     originX + 34 * Math.cos(rad)
                   } ${originY - 34 * Math.sin(rad)}`}
                   fill="none"
-                  stroke="#D99B26"
-                  strokeWidth="2.5"
+                  stroke="#FBBF24"
+                  strokeWidth="2.75"
                 />
-                <circle cx={originX} cy={originY} r="5.5" fill="#D99B26" />
+                <circle cx={originX} cy={originY} r="5.5" fill="#FBBF24" />
                 <circle cx={tipX} cy={tipY} r="5.5" fill="#F4F1EA" />
 
                 <text
@@ -789,17 +929,36 @@ export function TrigGuideModal() {
               </svg>
 
               <div className="mt-2 space-y-2 border-t border-white/10 pt-2.5">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="font-mono text-[11px] text-stone-400">Angle θ: {angleDeg}°</span>
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setAnglePlaying(!anglePlaying)}
+                      className="candy-btn flex items-center gap-1 rounded-lg border border-amber-700 bg-gradient-to-r from-[#F59E0B] to-[#EC4899] px-2.5 py-1 text-[10px] font-extrabold text-white shadow"
+                    >
+                      {anglePlaying ? (
+                        <Pause className="h-3 w-3" />
+                      ) : (
+                        <Play className="h-3 w-3 fill-current" />
+                      )}
+                      <span>{anglePlaying ? 'Pause' : 'Animate θ'}</span>
+                    </button>
+                    <span className="font-mono text-[11px] font-bold text-[#FDE047]">
+                      θ = {angleDeg}°
+                    </span>
+                  </div>
                   <div className="flex gap-1">
                     {[30, 45, 60].map((a) => (
                       <button
                         key={a}
                         type="button"
-                        onClick={() => setAngleDeg(a)}
-                        className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold transition ${
+                        onClick={() => {
+                          setAnglePlaying(false);
+                          setAngleDeg(a);
+                        }}
+                        className={`rounded-lg px-2 py-0.5 font-mono text-[10px] font-extrabold transition ${
                           angleDeg === a
-                            ? 'bg-[#D99B26] text-[#14171C]'
+                            ? 'bg-gradient-to-r from-[#38BDF8] to-[#06B6D4] text-white shadow'
                             : 'bg-white/10 text-stone-300 hover:bg-white/20'
                         }`}
                       >
@@ -814,8 +973,11 @@ export function TrigGuideModal() {
                   max={75}
                   step={5}
                   value={angleDeg}
-                  onChange={(e) => setAngleDeg(Number(e.target.value))}
-                  className="h-1.5 w-full cursor-pointer accent-[#D99B26]"
+                  onChange={(e) => {
+                    setAnglePlaying(false);
+                    setAngleDeg(Number(e.target.value));
+                  }}
+                  className="h-1.5 w-full cursor-pointer accent-[#FBBF24]"
                 />
                 <div>
                   <div className="mb-0.5 flex justify-between font-mono text-[11px]">
@@ -945,7 +1107,7 @@ export function TrigGuideModal() {
                   soundEngine.playPop(680);
                   tryInLab();
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-stone-400 bg-[#F4F1EA] py-3 text-xs font-extrabold text-[#14171C] transition hover:bg-white"
+                className={`candy-btn flex w-full items-center justify-center gap-2 rounded-2xl border bg-gradient-to-r ${activeTabMeta.activeGrad} py-3 text-xs font-extrabold text-white shadow-lg`}
               >
                 <span>Play Level {targetLevel.number}: {targetLevel.title}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -953,7 +1115,9 @@ export function TrigGuideModal() {
             </div>
           </div>
         )}
-      </motion.div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

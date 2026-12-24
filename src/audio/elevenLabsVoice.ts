@@ -1,9 +1,8 @@
 import { create } from 'zustand';
 
 /**
- * ElevenLabs Text-to-Speech client using calm, mature Indian English female voices
- * (`eleven_turbo_v2_5`) at an unhurried teaching pace with accurate math-to-speech formatting
- * and Indian English female Web Speech fallback.
+ * ElevenLabs Text-to-Speech client locked to one calm, warm, mature Indian English
+ * female voice (`Natasha`) with accurate trigonometry pronunciation and offline fallback.
  */
 
 export interface ElevenVoiceOption {
@@ -12,12 +11,13 @@ export interface ElevenVoiceOption {
   role: string;
 }
 
-export const ELEVENLABS_VOICES: ElevenVoiceOption[] = [
-  { id: '00LiXLevhyy0Pko0qveZ', name: 'Natasha', role: 'Warm Indian Teacher' },
-  { id: '7wlfJf72PCt9FjPj0Beg', name: 'Nishi', role: 'Senior Indian Mentor' },
-  { id: '2zRM7PkgwBPiau2jvVXc', name: 'Monika', role: 'Deep Indian Narrator' },
-  { id: 'gHu9GtaHOXcSqFTK06ux', name: 'Anjali', role: 'Clear Indian Tutor' },
-];
+export const PRIMARY_VOICE: ElevenVoiceOption = {
+  id: '00LiXLevhyy0Pko0qveZ',
+  name: 'Natasha',
+  role: 'Warm Indian Teacher',
+};
+
+export const ELEVENLABS_VOICES: ElevenVoiceOption[] = [PRIMARY_VOICE];
 
 export const HOW_TO_PLAY_SCRIPT =
   'Welcome to SpanMaster, the Trigonometry Bridge Builder. Here is how to play in four simple steps. ' +
@@ -27,7 +27,7 @@ export const HOW_TO_PLAY_SCRIPT =
   'Step 4: Watch the car or truck cross your bridge. If your triangle geometry holds, you pass the level!';
 
 const STORAGE_KEY_API = 'spanmaster.elevenlabs.apiKey';
-const STORAGE_KEY_VOICE = 'spanmaster.elevenlabs.voiceId.v3';
+const STORAGE_KEY_VOICE = 'spanmaster.elevenlabs.voiceId.v4';
 const STORAGE_KEY_SPEED = 'spanmaster.elevenlabs.speed';
 const STORAGE_KEY_ENABLED = 'spanmaster.voice.autoGuide';
 const LEGACY_KEY_PREFIXES = ['sk_' + '286e8947'];
@@ -73,22 +73,16 @@ export function loadSpeechSpeed(): number {
 }
 
 export function getSelectedVoiceId(): string {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_VOICE);
-    if (saved && ELEVENLABS_VOICES.some((v) => v.id === saved)) return saved;
-  } catch {
-    // ignore
-  }
-  return ELEVENLABS_VOICES[0].id;
+  return PRIMARY_VOICE.id;
 }
 
-export function setSelectedVoiceId(voiceId: string) {
+export function setSelectedVoiceId(_voiceId: string) {
   try {
-    localStorage.setItem(STORAGE_KEY_VOICE, voiceId);
+    localStorage.setItem(STORAGE_KEY_VOICE, PRIMARY_VOICE.id);
   } catch {
     // ignore
   }
-  useVoiceStore.setState({ voiceId });
+  useVoiceStore.setState({ voiceId: PRIMARY_VOICE.id });
 }
 
 export const useVoiceStore = create<VoiceGuideState>((set) => ({
@@ -107,9 +101,9 @@ export const useVoiceStore = create<VoiceGuideState>((set) => ({
     if (!autoGuide) stopVoice();
     set({ autoGuide });
   },
-  setVoiceId: (voiceId) => {
-    setSelectedVoiceId(voiceId);
-    set({ voiceId });
+  setVoiceId: (_voiceId) => {
+    setSelectedVoiceId(_voiceId);
+    set({ voiceId: PRIMARY_VOICE.id });
   },
   setSpeechSpeed: (speed) => {
     const clamped = Math.min(1.2, Math.max(0.7, Number(speed.toFixed(2))));
@@ -167,18 +161,28 @@ export function formatTextForAccurateSpeech(raw: string): string {
     .replace(/√3\s*\/\s*2/g, 'square root of 3 over 2')
     .replace(/√3/g, 'square root of 3')
     .replace(/√2/g, 'square root of 2')
+    .replace(/√/g, 'square root of ')
+    .replace(/²/g, ' squared ')
     .replace(/(\d+(?:\.\d+)?)\s*°/g, '$1 degrees')
+    .replace(/(\d+(?:\.\d+)?)\s*m\s*\/\s*s\b/g, '$1 meters per second')
     .replace(/\bkN\b/g, 'kilonewtons')
     .replace(/(\d+(?:\.\d+)?)\s*m\b/g, '$1 meters')
     .replace(/\bFx\b/g, 'F x')
     .replace(/\bFy\b/g, 'F y')
     .replace(/\bΔh\b/g, 'height difference')
     .replace(/\babs\s*\(/gi, 'absolute value of ')
+    .replace(/\bsqrt\s*\(/gi, 'square root of ')
+    .replace(/\bsin⁻¹/gi, 'inverse sine')
+    .replace(/\bcos⁻¹/gi, 'inverse cosine')
+    .replace(/\btan⁻¹/gi, 'inverse tangent')
     .replace(/\bsin\b/gi, 'sine')
     .replace(/\bcos\b/gi, 'cosine')
     .replace(/\btan\b/gi, 'tangent')
     .replace(/\brad\b/gi, 'radians')
     .replace(/\bdeg\b/gi, 'degrees')
+    .replace(/\s*=\s*/g, ' equals ')
+    .replace(/\s*\+\s*/g, ' plus ')
+    .replace(/\s*−\s*/g, ' minus ')
     .replace(/\s*\*\s*|\s*×\s*/g, ' times ')
     .replace(/\s*÷\s*/g, ' divided by ')
     .replace(/[()]/g, ' ')
@@ -299,7 +303,7 @@ function speakBrowserFallback(
  */
 export async function speakWithElevenLabs(
   text: string,
-  voiceId = useVoiceStore.getState().voiceId || getSelectedVoiceId(),
+  _voiceId = useVoiceStore.getState().voiceId || getSelectedVoiceId(),
   callbacks?: SpeakCallbacks
 ): Promise<void> {
   stopVoice();
@@ -309,18 +313,19 @@ export async function speakWithElevenLabs(
   const spokenText = formatTextForAccurateSpeech(displayCaption);
   const storeState = useVoiceStore.getState();
   const speechSpeed = Math.min(1.2, Math.max(0.7, storeState.speechSpeed || DEFAULT_SPEECH_SPEED));
-  const voiceMeta = ELEVENLABS_VOICES.find((v) => v.id === voiceId) ?? ELEVENLABS_VOICES[0];
+  const activeVoice = PRIMARY_VOICE;
+  const effectiveVoiceId = activeVoice.id;
   const customApiKey = getElevenLabsApiKey();
 
-  const cacheKey = `${voiceId}:${speechSpeed.toFixed(2)}:${spokenText}`;
+  const cacheKey = `${effectiveVoiceId}:${speechSpeed.toFixed(2)}:${spokenText}`;
   const cachedUrl = audioCache.get(cacheKey);
 
   if (cachedUrl) {
-    playCachedUrl(cachedUrl, displayCaption, voiceMeta.name, callbacks);
+    playCachedUrl(cachedUrl, displayCaption, activeVoice.name, callbacks);
     return;
   }
 
-  useVoiceStore.getState().setVoiceState('loading', `${voiceMeta.name} speaking...`, displayCaption);
+  useVoiceStore.getState().setVoiceState('loading', `${activeVoice.name} speaking...`, displayCaption);
   callbacks?.onStatusChange?.('loading');
 
   const controller = new AbortController();
@@ -329,7 +334,7 @@ export async function speakWithElevenLabs(
   try {
     const response = customApiKey
       ? await fetch(
-          `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
+          `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(effectiveVoiceId)}`,
           {
             method: 'POST',
             headers: {
@@ -341,9 +346,9 @@ export async function speakWithElevenLabs(
               text: spokenText,
               model_id: 'eleven_turbo_v2_5',
               voice_settings: {
-                stability: 0.64,
-                similarity_boost: 0.80,
-                style: 0.22,
+                stability: 0.68,
+                similarity_boost: 0.82,
+                style: 0.24,
                 use_speaker_boost: true,
                 speed: speechSpeed,
               },
@@ -359,7 +364,7 @@ export async function speakWithElevenLabs(
           },
           body: JSON.stringify({
             text: spokenText,
-            voiceId,
+            voiceId: effectiveVoiceId,
             speed: speechSpeed,
           }),
           signal: controller.signal,
@@ -391,7 +396,7 @@ export async function speakWithElevenLabs(
 
     const url = URL.createObjectURL(blob);
     audioCache.set(cacheKey, url);
-    playCachedUrl(url, displayCaption, voiceMeta.name, callbacks);
+    playCachedUrl(url, displayCaption, activeVoice.name, callbacks);
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       useVoiceStore.getState().setVoiceState('idle', '', '');

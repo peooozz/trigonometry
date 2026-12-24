@@ -16,7 +16,8 @@ describe('ElevenLabs voice integration', () => {
     vi.unstubAllGlobals();
   });
 
-  it('defaults to calm older Indian teacher voice and includes clear step-by-step guide script', () => {
+  it('uses one calm Indian teacher voice (Natasha) across the game and includes guide script', () => {
+    expect(ELEVENLABS_VOICES).toHaveLength(1);
     expect(ELEVENLABS_VOICES[0].name).toBe('Natasha');
     expect(ELEVENLABS_VOICES[0].id).toBe('00LiXLevhyy0Pko0qveZ');
     expect(DEFAULT_SPEECH_SPEED).toBeLessThan(0.9);
@@ -26,13 +27,13 @@ describe('ElevenLabs voice integration', () => {
 
   it('normalizes trigonometry symbols, equations, and units for accurate speech', () => {
     expect(formatTextForAccurateSpeech('sin(30°) = 0.5 and 4 * cos(θ)')).toBe(
-      'sine 30 degrees = 0.5 and 4 times cosine theta'
+      'sine 30 degrees equals 0.5 and 4 times cosine theta'
     );
     expect(formatTextForAccurateSpeech('38 kN across 14 m costs ₹1,500')).toBe(
       '38 kilonewtons across 14 meters costs 1,500 rupees'
     );
     expect(formatTextForAccurateSpeech('sin 60° = √3/2 and tan 45° = 1')).toBe(
-      'sine 60 degrees = square root of 3 over 2 and tangent 45 degrees = 1'
+      'sine 60 degrees equals square root of 3 over 2 and tangent 45 degrees equals 1'
     );
   });
 

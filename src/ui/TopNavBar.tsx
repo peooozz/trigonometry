@@ -91,9 +91,9 @@ export function TopNavBar() {
             stopAndReturnToBuild();
             setActiveView('home');
           }}
-          className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold tracking-tight text-[#F4F1EA]"
+          className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-extrabold tracking-tight text-[#F4F1EA]"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#D99B26] text-[#14171C]">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#F59E0B] to-[#EC4899] text-white shadow">
             <Compass className="h-3.5 w-3.5" />
           </span>
           <span className="hidden sm:inline">SpanMaster</span>
@@ -116,9 +116,9 @@ export function TopNavBar() {
                     setCameraMode('side');
                   }
                 }}
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition ${
                   active
-                    ? 'bg-[#F4F1EA] text-[#14171C]'
+                    ? 'bg-gradient-to-r from-[#38BDF8] to-[#6366F1] text-white shadow'
                     : 'text-stone-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
@@ -205,7 +205,7 @@ export function TopNavBar() {
                 soundEngine.playPop(720);
                 openPredictOrStart(joints, beams, spec, false);
               }}
-              className="flex items-center gap-1.5 rounded-full border-b-2 border-emerald-700 bg-gradient-to-r from-[#2E9E78] to-[#10B981] px-4 py-1.5 text-xs font-extrabold text-white shadow-lg transition hover:brightness-110"
+              className="candy-btn flex items-center gap-1.5 rounded-full border border-emerald-700 bg-gradient-to-r from-[#10B981] to-[#14B8A6] px-4 py-1.5 text-xs font-extrabold text-white shadow-lg"
             >
               <Play className="h-3.5 w-3.5 fill-current" />
               <span>Drive!</span>
@@ -219,7 +219,7 @@ export function TopNavBar() {
                 soundEngine.playPop(460);
                 stopAndReturnToBuild();
               }}
-              className="flex items-center gap-1.5 rounded-full border-b-2 border-rose-800 bg-[#E05A47] px-3.5 py-1.5 text-xs font-bold text-white shadow-md transition hover:bg-[#EA6B59]"
+              className="candy-btn flex items-center gap-1.5 rounded-full border border-rose-800 bg-gradient-to-r from-[#F43F5E] to-[#F97316] px-3.5 py-1.5 text-xs font-extrabold text-white shadow-md"
             >
               <Square className="h-3 w-3 fill-current" />
               <span>Edit</span>

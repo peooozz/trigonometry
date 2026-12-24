@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Eye, EyeOff, FunctionSquare, RotateCcw, Sparkles, X } from 'lucide-react';
 import { soundEngine } from '../audio/soundEngine';
 import { narrateIfEnabled } from '../audio/elevenLabsVoice';
@@ -96,15 +96,12 @@ export function EquationBuilderBox() {
   }, [hasText, effectiveEquationText, spec, equationUnit, equationBays]);
 
   // Yield right slot if user clicked a beam or joint to inspect
-  if (
-    activeView !== 'build' ||
-    simPhase !== 'idle' ||
-    !equationBoxOpen ||
-    selectedBeamId ||
-    selectedJointId
-  ) {
-    return null;
-  }
+  const isOpen =
+    activeView === 'build' &&
+    simPhase === 'idle' &&
+    equationBoxOpen &&
+    !selectedBeamId &&
+    !selectedJointId;
 
   const applySlotValuesAndAutoBuild = (nextValues: Record<string, string>) => {
     if (!puzzle) return;
@@ -223,54 +220,60 @@ export function EquationBuilderBox() {
     .join(' ');
 
   return (
-    <motion.aside
-      initial={{ opacity: 0, x: 14 }}
-      animate={{ opacity: 1, x: 0 }}
-      className="studio-panel pointer-events-auto fixed top-20 right-4 z-20 w-72 rounded-2xl p-3.5 text-xs text-[#F4F1EA]"
-    >
-      <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
-        <div className="flex items-center gap-1.5 font-bold">
-          <FunctionSquare className="h-4 w-4 text-[#D99B26]" />
-          <span>Equation</span>
-        </div>
+    <AnimatePresence>
+      {isOpen && (
+        <motion.aside
+          initial={{ opacity: 0, x: 24, scale: 0.94 }}
+          animate={{ opacity: 1, x: 0, scale: 1 }}
+          exit={{ opacity: 0, x: 20, scale: 0.94 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 28, mass: 0.8 }}
+          className="playful-card pointer-events-auto fixed top-20 right-4 z-20 w-72 rounded-3xl border-[#F59E0B]/40 p-3.5 text-xs text-[#F4F1EA]"
+        >
+          <div className="mb-2.5 flex items-center justify-between border-b border-white/10 pb-2">
+            <div className="flex items-center gap-1.5 font-extrabold">
+              <span className="flex h-5 w-5 items-center justify-center rounded-lg bg-gradient-to-br from-[#F59E0B] to-[#EC4899] text-white shadow">
+                <FunctionSquare className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-[#FDE047]">Equation Box</span>
+            </div>
 
-        <div className="flex items-center gap-1">
-          {puzzle && (
-            <div className="flex rounded-lg bg-black/40 p-0.5 text-[10px]">
+            <div className="flex items-center gap-1">
+              {puzzle && (
+                <div className="flex rounded-xl bg-black/40 p-0.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setMode('puzzle')}
+                    className={`rounded-lg px-2 py-0.5 font-extrabold transition ${
+                      mode === 'puzzle'
+                        ? 'bg-gradient-to-r from-[#F59E0B] to-[#EC4899] text-white shadow'
+                        : 'text-stone-400 hover:text-white'
+                    }`}
+                  >
+                    Drag
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode('type')}
+                    className={`rounded-lg px-2 py-0.5 font-extrabold transition ${
+                      mode === 'type'
+                        ? 'bg-gradient-to-r from-[#38BDF8] to-[#6366F1] text-white shadow'
+                        : 'text-stone-400 hover:text-white'
+                    }`}
+                  >
+                    Type
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
-                onClick={() => setMode('puzzle')}
-                className={`rounded-md px-2 py-0.5 font-bold transition ${
-                  mode === 'puzzle'
-                    ? 'bg-[#D99B26] text-[#14171C]'
-                    : 'text-stone-400 hover:text-white'
-                }`}
+                onClick={() => setEquationBoxOpen(false)}
+                aria-label="Close equation box"
+                className="rounded-lg p-1 text-stone-400 hover:bg-white/15 hover:text-white"
               >
-                Drag
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('type')}
-                className={`rounded-md px-2 py-0.5 font-bold transition ${
-                  mode === 'type'
-                    ? 'bg-[#F4F1EA] text-[#14171C]'
-                    : 'text-stone-400 hover:text-white'
-                }`}
-              >
-                Type
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
-          )}
-          <button
-            type="button"
-            onClick={() => setEquationBoxOpen(false)}
-            aria-label="Close equation box"
-            className="rounded-lg p-1 text-stone-400 hover:bg-white/10 hover:text-white"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+          </div>
 
       {mode === 'puzzle' && puzzle ? (
         <div className="space-y-3">
@@ -392,13 +395,13 @@ export function EquationBuilderBox() {
                 <path
                   d={curvePath}
                   fill="none"
-                  stroke="#D99B26"
-                  strokeWidth="3"
+                  stroke="#38BDF8"
+                  strokeWidth="3.5"
                   strokeLinecap="round"
                 />
               )}
-              <circle cx={padX} cy={baseLineY} r="4" fill="#2E9E78" />
-              <circle cx={svgWidth - padX} cy={mapY(spec.rightAnchorY)} r="4" fill="#2E9E78" />
+              <circle cx={padX} cy={baseLineY} r="4.5" fill="#34D399" />
+              <circle cx={svgWidth - padX} cy={mapY(spec.rightAnchorY)} r="4.5" fill="#F472B6" />
             </svg>
             {!allSlotsFilled && !submitError && (
               <div className="mt-1 text-center text-[10px] text-stone-400">
@@ -521,9 +524,9 @@ export function EquationBuilderBox() {
             <button
               type="submit"
               disabled={Boolean(preview.error)}
-              className="flex items-center gap-1.5 rounded-xl bg-[#F4F1EA] px-4 py-2 text-xs font-bold text-[#14171C] transition hover:bg-white disabled:opacity-40"
+              className="candy-btn flex items-center gap-1.5 rounded-xl border border-amber-700 bg-gradient-to-r from-[#F59E0B] to-[#EC4899] px-4 py-2 text-xs font-extrabold text-white shadow transition disabled:opacity-40"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#D99B26]" />
+              <Sparkles className="h-3.5 w-3.5" />
               <span>Build Bridge</span>
             </button>
           </div>
@@ -585,6 +588,8 @@ export function EquationBuilderBox() {
           )}
         </div>
       </div>
-    </motion.aside>
+        </motion.aside>
+      )}
+    </AnimatePresence>
   );
 }
