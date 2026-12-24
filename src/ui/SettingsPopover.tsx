@@ -230,7 +230,7 @@ export function SettingsPopover() {
               type="password"
               value={apiKeyInput}
               onChange={(e) => setApiKeyInput(e.target.value)}
-              placeholder="sk_..."
+              placeholder="Optional custom sk_..."
               className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-1.5 font-mono text-[11px] text-stone-200 focus:border-[#D99B26] focus:outline-none"
             />
             <button

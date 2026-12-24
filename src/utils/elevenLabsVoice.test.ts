@@ -36,7 +36,50 @@ describe('ElevenLabs voice integration', () => {
     );
   });
 
-  it('sends xi-api-key and eleven_turbo_v2_5 payload with calmer speed to ElevenLabs TTS endpoint and caches URLs', async () => {
+  it('uses private /api/tts server proxy by default when no custom browser key is stored', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(['proxy-audio'], { type: 'audio/mpeg' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:mock-proxy-audio'),
+    });
+    const playSpy = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal(
+      'Audio',
+      class {
+        play = playSpy;
+        pause = vi.fn();
+        currentTime = 0;
+        onplay: (() => void) | null = null;
+        onended: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+      }
+    );
+    vi.stubGlobal('localStorage', {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    });
+
+    await speakWithElevenLabs('cos(60°) equals one half!', ELEVENLABS_VOICES[0].id);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/tts');
+    const parsedBody = JSON.parse(String(init.body)) as {
+      text: string;
+      voiceId: string;
+      speed: number;
+    };
+    expect(parsedBody.text).toBe('cosine 60 degrees equals one half!');
+    expect(parsedBody.voiceId).toBe(ELEVENLABS_VOICES[0].id);
+    expect(parsedBody.speed).toBe(DEFAULT_SPEECH_SPEED);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends xi-api-key directly when user overrides with custom key and caches URLs', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       blob: async () => new Blob(['audio-bytes'], { type: 'audio/mpeg' }),

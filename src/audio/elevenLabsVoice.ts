@@ -310,12 +310,7 @@ export async function speakWithElevenLabs(
   const storeState = useVoiceStore.getState();
   const speechSpeed = Math.min(1.2, Math.max(0.7, storeState.speechSpeed || DEFAULT_SPEECH_SPEED));
   const voiceMeta = ELEVENLABS_VOICES.find((v) => v.id === voiceId) ?? ELEVENLABS_VOICES[0];
-  const apiKey = getElevenLabsApiKey();
-
-  if (!apiKey) {
-    speakBrowserFallback(spokenText, displayCaption, speechSpeed, callbacks);
-    return;
-  }
+  const customApiKey = getElevenLabsApiKey();
 
   const cacheKey = `${voiceId}:${speechSpeed.toFixed(2)}:${spokenText}`;
   const cachedUrl = audioCache.get(cacheKey);
@@ -332,35 +327,53 @@ export async function speakWithElevenLabs(
   activeAbort = controller;
 
   try {
-    const response = await fetch(
-      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'xi-api-key': apiKey,
-          Accept: 'audio/mpeg',
-        },
-        body: JSON.stringify({
-          text: spokenText,
-          model_id: 'eleven_turbo_v2_5',
-          voice_settings: {
-            stability: 0.64,
-            similarity_boost: 0.80,
-            style: 0.22,
-            use_speaker_boost: true,
-            speed: speechSpeed,
+    const response = customApiKey
+      ? await fetch(
+          `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'xi-api-key': customApiKey,
+              Accept: 'audio/mpeg',
+            },
+            body: JSON.stringify({
+              text: spokenText,
+              model_id: 'eleven_turbo_v2_5',
+              voice_settings: {
+                stability: 0.64,
+                similarity_boost: 0.80,
+                style: 0.22,
+                use_speaker_boost: true,
+                speed: speechSpeed,
+              },
+            }),
+            signal: controller.signal,
+          }
+        )
+      : await fetch('/api/tts', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'audio/mpeg',
           },
-        }),
-        signal: controller.signal,
-      }
-    );
+          body: JSON.stringify({
+            text: spokenText,
+            voiceId,
+            speed: speechSpeed,
+          }),
+          signal: controller.signal,
+        });
 
     if (!response.ok) {
-      let msg = `ElevenLabs HTTP ${response.status}`;
+      let msg = `TTS HTTP ${response.status}`;
       try {
-        const errJson = (await response.json()) as { detail?: { message?: string } | string };
-        if (typeof errJson?.detail === 'string') msg = errJson.detail;
+        const errJson = (await response.json()) as {
+          error?: string;
+          detail?: { message?: string } | string;
+        };
+        if (typeof errJson?.error === 'string') msg = errJson.error;
+        else if (typeof errJson?.detail === 'string') msg = errJson.detail;
         else if (errJson?.detail?.message) msg = errJson.detail.message;
       } catch {
         // ignore parse errors
