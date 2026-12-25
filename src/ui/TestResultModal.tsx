@@ -22,6 +22,7 @@ export function TestResultModal() {
   const stopAndReturnToBuild = useSimulationStore((s) => s.stopAndReturnToBuild);
 
   const activeLevelId = useBridgeStore((s) => s.activeLevelId);
+  const isFreestyle = useBridgeStore((s) => s.isFreestyle);
   const startLevel = useBridgeStore((s) => s.startLevel);
 
   const worldId = useGraphicsStore((s) => s.worldId);
@@ -106,7 +107,9 @@ export function TestResultModal() {
                   }`}
                 >
                   {isPassed && <Sparkles className="h-3 w-3" />}
-                  <span>{isPassed ? 'Bridge Held!' : 'Bridge Collapsed!'}</span>
+                  <span>
+                    {isPassed ? (isFreestyle ? 'Freestyle Hold!' : 'Bridge Held!') : 'Bridge Collapsed!'}
+                  </span>
                 </div>
                 <h3 className="mt-1.5 text-lg font-extrabold">
                   {isPassed

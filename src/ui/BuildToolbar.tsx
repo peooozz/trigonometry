@@ -76,6 +76,7 @@ export function BuildToolbar() {
   const trigLensEnabled = useBridgeStore((s) => s.trigLensEnabled);
   const equationBoxOpen = useBridgeStore((s) => s.equationBoxOpen);
   const activeLevelId = useBridgeStore((s) => s.activeLevelId);
+  const isFreestyle = useBridgeStore((s) => s.isFreestyle);
   const history = useBridgeStore((s) => s.history);
 
   const setActiveTool = useBridgeStore((s) => s.setActiveTool);
@@ -128,8 +129,8 @@ export function BuildToolbar() {
 
   return (
     <>
-      {/* Compact 1-line Mission Pill (yields to Tutorial bar in tutorial) */}
-      {activeLevelId !== 'tutorial' && (
+      {/* Compact 1-line Mission Pill (yields to Tutorial bar & Freestyle bar) */}
+      {activeLevelId !== 'tutorial' && !isFreestyle && (
         <div className="pointer-events-none fixed top-16 left-1/2 z-20 hidden -translate-x-1/2 md:block">
           <div className="studio-pill pointer-events-auto flex items-center gap-2.5 rounded-full border-sky-400/35 px-3.5 py-1 text-xs">
             <span className="rounded-full bg-gradient-to-r from-[#F59E0B] to-[#EC4899] px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow">

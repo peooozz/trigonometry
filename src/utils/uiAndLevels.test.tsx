@@ -5,8 +5,9 @@ import { GAME_LEVELS } from '../game/levels';
 import { findDeckPath, solveTruss } from '../game/TrussSolver';
 import { VEHICLES } from '../game/vehicles';
 import { LabelSprite3D } from '../scenes/LabelSprite3D';
-import { computeBridgeCost, useBridgeStore } from '../store/bridgeStore';
-import { getActiveTerrainSpec } from '../store/graphicsStore';
+import { useBridgeStore } from '../store/bridgeStore';
+import { computeBridgeCost } from '../store/bridgeStore';
+import { getActiveTerrainSpec, useGraphicsStore } from '../store/graphicsStore';
 import { ErrorBoundary } from '../ui/ErrorBoundary';
 import { HomeOverlay } from '../ui/HomeOverlay';
 import { TopNavBar } from '../ui/TopNavBar';
@@ -31,9 +32,36 @@ describe('All 11 levels playability, starter blueprints, and UI safety check', (
 
     expect(homeHtml).toContain('SpanMaster');
     expect(homeHtml).toContain('Play L1');
+    expect(homeHtml).toContain('Freestyle');
     expect(navHtml).toContain('SpanMaster');
+    expect(useGraphicsStore.getState().cameraMode).toBe('build');
     expect(boundaryHtml).toContain('ok');
     expect(labelHtml).toBe('');
+  });
+
+  it('supports Freestyle Mode with variable canyon length (10m..44m) and custom trig equations', () => {
+    for (const gap of [10, 26, 44]) {
+      const spec = getActiveTerrainSpec(gap, gap === 26 ? 2.5 : -1.5, 'mountain-pass');
+      useBridgeStore.getState().startFreestyle(spec);
+      const fs = useBridgeStore.getState();
+      expect(fs.isFreestyle).toBe(true);
+      expect(fs.activeLevelId).toBe('freestyle');
+      expect(fs.budgetLimit).toBeGreaterThanOrEqual(999999);
+      expect(findDeckPath(fs.joints, fs.beams, spec)).not.toBeNull();
+
+      useBridgeStore.getState().setEquationText('7 * sqrt(sin(theta))');
+      useBridgeStore.getState().setEquationBays(8);
+      const err = useBridgeStore.getState().buildFromEquation(spec);
+      expect(err).toBeNull();
+
+      const updated = useBridgeStore.getState();
+      const solveMid = solveTruss(updated.joints, updated.beams, spec, {
+        x: 0,
+        weightKN: VEHICLES.truck.weightKN,
+      });
+      expect(solveMid.isStable).toBe(true);
+      expect(solveMid.failedBeamIds).toHaveLength(0);
+    }
   });
 
   it('verifies startLevel initializes cleanly and every level (Tutorial + L1..L10) is unique, playable & winnable', () => {
@@ -41,6 +69,7 @@ describe('All 11 levels playability, starter blueprints, and UI safety check', (
     const uniqueEquations = new Set(GAME_LEVELS.map((l) => l.exactEquation.replace(/\s+/g, '')));
     expect(uniqueEquations.size).toBe(GAME_LEVELS.length);
 
+    const failures: string[] = [];
     for (const lvl of GAME_LEVELS) {
       const spec = getActiveTerrainSpec(lvl.gapWidth, lvl.rightOffsetY, lvl.worldId);
       useBridgeStore.getState().startLevel(lvl, spec);
@@ -75,18 +104,51 @@ describe('All 11 levels playability, starter blueprints, and UI safety check', (
       }
 
       const cost = computeBridgeCost(built.joints, built.beams);
-      expect(cost, `${lvl.id} budget`).toBeLessThanOrEqual(lvl.budgetINR);
+      if (cost > lvl.budgetINR) {
+        failures.push(`${lvl.id} cost ${cost} > ${lvl.budgetINR}`);
+      }
 
-      // Full continuous crossing sweep across the entire span
-      for (const factor of [-0.45, -0.35, -0.25, -0.1, 0, 0.1, 0.25, 0.35, 0.45]) {
+      // Full continuous crossing sweep across the entire span (101 samples + deflection pitch check)
+      for (let step = 0; step <= 100; step++) {
+        const x = -lvl.gapWidth * 0.5 + (step / 100) * lvl.gapWidth;
         const res = solveTruss(built.joints, built.beams, spec, {
-          x: lvl.gapWidth * factor,
+          x,
           weightKN: vehicle.weightKN,
         });
-        expect(res.isStable, `${lvl.id} @ ${factor}`).toBe(true);
-        expect(res.failedBeamIds, `${lvl.id} @ ${factor}`).toHaveLength(0);
+        if (!res.isStable) {
+          failures.push(`${lvl.id} unstable @ x=${x.toFixed(2)}: ${res.unstableReason}`);
+          break;
+        }
+        if (res.failedBeamIds.length > 0) {
+          const bid = res.failedBeamIds[0];
+          const bf = res.beams[bid];
+          failures.push(
+            `${lvl.id} beam ${bid} failed @ x=${x.toFixed(2)} (F=${bf.axialForceKN.toFixed(1)}kN, cap=${bf.capacityKN}kN, theta=${bf.angleDeg.toFixed(1)}deg, stress=${bf.stressRatio.toFixed(2)})`
+          );
+          break;
+        }
+
+        const seg = deck!.find(
+          (s) => x >= Math.min(s.startX, s.endX) - 0.15 && x <= Math.max(s.startX, s.endX) + 0.15
+        );
+        if (!seg) {
+          failures.push(`${lvl.id} missing seg @ ${x.toFixed(2)}`);
+          break;
+        }
+        const jL = built.joints.find((j) => Math.abs(j.x - seg.startX) < 0.05 && Math.abs(j.y - seg.startY) < 0.05);
+        const jR = built.joints.find((j) => Math.abs(j.x - seg.endX) < 0.05 && Math.abs(j.y - seg.endY) < 0.05);
+        const uL = jL ? res.joints[jL.id] : null;
+        const uR = jR ? res.joints[jR.id] : null;
+        const y1 = seg.startY + (uL ? Math.max(-0.55, Math.min(0.55, uL.uy * 14)) : 0);
+        const y2 = seg.endY + (uR ? Math.max(-0.55, Math.min(0.55, uR.uy * 14)) : 0);
+        const pitchDeg = Math.abs((Math.atan2(y2 - y1, Math.max(0.1, seg.endX - seg.startX)) * 180) / Math.PI);
+        if (pitchDeg > vehicle.maxSlopeDeg) {
+          failures.push(`${lvl.id} slope ${pitchDeg.toFixed(1)} > ${vehicle.maxSlopeDeg} @ x=${x.toFixed(2)}`);
+          break;
+        }
       }
     }
+    expect(failures).toEqual([]);
   });
 
   it('verifies manual build solutions pass Level 1 (1 beam), Level 2 (drag peak), and Level 5 (upgrade steel)', () => {

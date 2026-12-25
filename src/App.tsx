@@ -13,6 +13,7 @@ import { SettingsPopover } from './ui/SettingsPopover';
 import { PredictPanel } from './ui/PredictPanel';
 import { TestResultModal } from './ui/TestResultModal';
 import { EquationBuilderBox } from './ui/EquationBuilderBox';
+import { FreestylePanel } from './ui/FreestylePanel';
 import { TutorialOverlay } from './ui/TutorialOverlay';
 import { VoiceGuideBanner } from './ui/VoiceGuideBanner';
 import { ErrorBoundary } from './ui/ErrorBoundary';
@@ -55,6 +56,7 @@ export function App() {
         <BuildToolbar />
         <BeamInspector />
         <EquationBuilderBox />
+        <FreestylePanel />
         <TutorialOverlay />
         <TrigGuideModal />
         <SettingsPopover />

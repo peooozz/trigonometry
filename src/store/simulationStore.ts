@@ -316,7 +316,9 @@ export const useSimulationStore = create<SimulationState>((set, get) => ({
     const pred = Boolean(predictionCorrect);
     const finalStars = Math.max(1, (safety ? 1 : 0) + (withinBudget ? 1 : 0) + (pred ? 1 : 0));
     const activeLevelId = useBridgeStore.getState().activeLevelId;
-    useProgressStore.getState().recordLevelPass(activeLevelId, finalStars);
+    if (activeLevelId !== 'freestyle') {
+      useProgressStore.getState().recordLevelPass(activeLevelId, finalStars);
+    }
     set({
       simPhase: 'passed',
       stars: {

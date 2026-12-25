@@ -308,7 +308,7 @@ export function TrigGuideModal() {
       targetLevel.worldId
     );
     startLevel(targetLevel, spec);
-    setCameraMode('side');
+    setCameraMode('build');
     setActiveView('build');
   };
 

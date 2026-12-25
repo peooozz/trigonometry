@@ -30,13 +30,14 @@ export function WorldStageScene() {
   const worldId = useGraphicsStore((s) => s.worldId);
   const timeOfDayOverride = useGraphicsStore((s) => s.timeOfDayOverride);
   const cameraMode = useGraphicsStore((s) => s.cameraMode);
-  const idleOrbit = useGraphicsStore((s) => s.idleOrbit);
   const resetCounter = useGraphicsStore((s) => s.resetCounter);
   const previewGapWidth = useGraphicsStore((s) => s.previewGapWidth);
   const previewRightOffsetY = useGraphicsStore((s) => s.previewRightOffsetY);
   const setCameraMode = useGraphicsStore((s) => s.setCameraMode);
 
   const syncAnchors = useBridgeStore((s) => s.syncAnchors);
+  const isFreestyle = useBridgeStore((s) => s.isFreestyle);
+  const rebuildFreestyleIfEquation = useBridgeStore((s) => s.rebuildFreestyleIfEquation);
   const draggingJointId = useBridgeStore((s) => s.draggingJointId);
   const beamOriginJointId = useBridgeStore((s) => s.beamOriginJointId);
   const activeView = useNavigationStore((s) => s.activeView);
@@ -56,8 +57,12 @@ export function WorldStageScene() {
   );
 
   useEffect(() => {
-    syncAnchors(spec);
-  }, [spec, syncAnchors]);
+    if (isFreestyle) {
+      rebuildFreestyleIfEquation(spec);
+    } else {
+      syncAnchors(spec);
+    }
+  }, [spec, isFreestyle, rebuildFreestyleIfEquation, syncAnchors]);
 
   const effectiveCameraMode =
     activeView === 'home'
@@ -119,7 +124,7 @@ export function WorldStageScene() {
 
       <CameraController
         mode={effectiveCameraMode}
-        idleOrbit={activeView === 'home' ? true : idleOrbit}
+        idleOrbit={activeView === 'home'}
         resetCounter={resetCounter}
         spec={spec}
         disablePointerControls={Boolean(draggingJointId || beamOriginJointId)}

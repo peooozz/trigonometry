@@ -48,7 +48,9 @@ export function TopNavBar() {
   const beams = useBridgeStore((s) => s.beams);
   const budgetLimit = useBridgeStore((s) => s.budgetLimit);
   const activeLevelId = useBridgeStore((s) => s.activeLevelId);
+  const isFreestyle = useBridgeStore((s) => s.isFreestyle);
   const startLevel = useBridgeStore((s) => s.startLevel);
+  const startFreestyle = useBridgeStore((s) => s.startFreestyle);
 
   const simPhase = useSimulationStore((s) => s.simPhase);
   const vehicleType = useSimulationStore((s) => s.vehicleType);
@@ -68,6 +70,19 @@ export function TopNavBar() {
   const isTesting = simPhase !== 'idle';
 
   const handleSelectLevel = (id: string) => {
+    if (id === 'freestyle') {
+      soundEngine.playPop(680);
+      stopAndReturnToBuild();
+      const gap = 20;
+      setPreviewGapWidth(gap);
+      setPreviewRightOffsetY(0);
+      setVehicleType('car');
+      const nextSpec = getActiveTerrainSpec(gap, 0, worldId);
+      startFreestyle(nextSpec);
+      setCameraMode('build');
+      narrateIfEnabled('Freestyle Sandbox ready! Pick any span length and type your own trig equation.');
+      return;
+    }
     const lvl = GAME_LEVELS.find((l) => l.id === id);
     if (!lvl) return;
     soundEngine.playPop(640);
@@ -113,7 +128,7 @@ export function TopNavBar() {
                   stopAndReturnToBuild();
                   setActiveView(tab.id);
                   if (tab.id === 'build' && cameraMode === 'cinematic') {
-                    setCameraMode('side');
+                    setCameraMode('build');
                   }
                 }}
                 className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition ${
@@ -147,20 +162,29 @@ export function TopNavBar() {
                   : `L${lvl.number} (${lvl.tierLabel}): ${lvl.title}`}
               </option>
             ))}
+            <option value="freestyle" className="bg-[#14171C] text-[#38BDF8]">
+              Freestyle Sandbox (Custom Span)
+            </option>
           </select>
 
           <div className="hidden h-3.5 w-px bg-white/10 md:block" />
 
-          <span
-            className={`hidden font-mono tabular-nums lg:inline ${
-              overBudget ? 'font-semibold text-[#E05A47]' : 'text-[#2E9E78]'
-            }`}
-          >
-            ₹{cost.toLocaleString('en-IN')}
-            {budgetLimit < 90000 && (
-              <span className="text-stone-500"> / ₹{budgetLimit.toLocaleString('en-IN')}</span>
-            )}
-          </span>
+          {isFreestyle ? (
+            <span className="hidden font-mono font-bold text-[#38BDF8] lg:inline">
+              ₹{cost.toLocaleString('en-IN')} · ∞
+            </span>
+          ) : (
+            <span
+              className={`hidden font-mono tabular-nums lg:inline ${
+                overBudget ? 'font-semibold text-[#E05A47]' : 'text-[#2E9E78]'
+              }`}
+            >
+              ₹{cost.toLocaleString('en-IN')}
+              {budgetLimit < 90000 && (
+                <span className="text-stone-500"> / ₹{budgetLimit.toLocaleString('en-IN')}</span>
+              )}
+            </span>
+          )}
 
           <div className="hidden h-3.5 w-px bg-white/10 lg:block" />
 
@@ -234,25 +258,25 @@ export function TopNavBar() {
           <>
             <button
               type="button"
-              onClick={() => setCameraMode('side')}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                cameraMode === 'side'
-                  ? 'bg-[#3B7DD8] text-white'
-                  : 'text-stone-300 hover:bg-white/10'
-              }`}
-            >
-              2D
-            </button>
-            <button
-              type="button"
               onClick={() => setCameraMode('build')}
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                 cameraMode === 'build'
-                  ? 'bg-[#3B7DD8] text-white'
+                  ? 'bg-gradient-to-r from-[#38BDF8] to-[#6366F1] text-white shadow'
                   : 'text-stone-300 hover:bg-white/10'
               }`}
             >
               3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraMode('side')}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                cameraMode === 'side'
+                  ? 'bg-gradient-to-r from-[#38BDF8] to-[#6366F1] text-white shadow'
+                  : 'text-stone-300 hover:bg-white/10'
+              }`}
+            >
+              2D
             </button>
             <div className="mx-0.5 h-4 w-px bg-white/10" />
           </>

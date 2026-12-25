@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, BookOpen, Compass, GraduationCap, Square, Star, Volume2 } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, GraduationCap, Sparkles, Square, Star, Volume2 } from 'lucide-react';
 import {
   HOW_TO_PLAY_SCRIPT,
   narrateIfEnabled,
@@ -42,6 +42,7 @@ export function HomeOverlay() {
   const setCameraMode = useGraphicsStore((s) => s.setCameraMode);
 
   const startLevel = useBridgeStore((s) => s.startLevel);
+  const startFreestyle = useBridgeStore((s) => s.startFreestyle);
   const setVehicleType = useSimulationStore((s) => s.setVehicleType);
   const stopAndReturnToBuild = useSimulationStore((s) => s.stopAndReturnToBuild);
   const levelStars = useProgressStore((s) => s.levelStars);
@@ -62,9 +63,26 @@ export function HomeOverlay() {
     setVehicleType(level.vehicleType);
     const spec = getActiveTerrainSpec(level.gapWidth, level.rightOffsetY, level.worldId);
     startLevel(level, spec);
-    setCameraMode('side');
+    setCameraMode('build');
     setActiveView('build');
     narrateIfEnabled(level.voiceTip);
+  };
+
+  const launchFreestyle = () => {
+    soundEngine.playPop(700);
+    stopAndReturnToBuild();
+    const gap = 20;
+    const offsetY = 0;
+    setPreviewGapWidth(gap);
+    setPreviewRightOffsetY(offsetY);
+    setVehicleType('car');
+    const spec = getActiveTerrainSpec(gap, offsetY, worldId);
+    startFreestyle(spec);
+    setCameraMode('build');
+    setActiveView('build');
+    narrateIfEnabled(
+      'Welcome to Freestyle Studio! Slide the Canyon Span length up to 48 meters, invent your own trigonometry equation, and test your bridge in 3D!'
+    );
   };
 
   const tierLevels = GAME_LEVELS.filter((l) => l.tierLabel === selectedTier);
@@ -132,6 +150,17 @@ export function HomeOverlay() {
             >
               <span>Play L1</span>
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </motion.button>
+
+            <motion.button
+              whileHover={{ scale: 1.05, y: -2 }}
+              whileTap={{ scale: 0.94, y: 1 }}
+              type="button"
+              onClick={launchFreestyle}
+              className="candy-btn flex items-center gap-2 rounded-full border border-sky-700 bg-gradient-to-r from-[#0EA5E9] to-[#06B6D4] px-4 py-2 text-xs font-extrabold text-white shadow-xl sm:py-2.5 sm:text-sm"
+            >
+              <Sparkles className="h-4 w-4 text-[#FDE047]" />
+              <span>Freestyle</span>
             </motion.button>
 
             <motion.button

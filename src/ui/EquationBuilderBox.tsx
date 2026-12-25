@@ -10,7 +10,15 @@ import { useNavigationStore } from '../store/navigationStore';
 import { useSimulationStore } from '../store/simulationStore';
 import { sampleBridgeEquation, type AngleUnit } from '../utils/equationBridge';
 
-const TRIG_CHIPS = ['sin(', 'cos(', 'tan(', 't', 'theta', '*'];
+const TRIG_CHIPS = ['sin(', 'cos(', 'tan(', 'sqrt(', 'theta', 'pi', 't', '*'];
+
+const FREESTYLE_PRESETS: { label: string; expr: string; unit: AngleUnit; bays: number }[] = [
+  { label: 'Sine Arch', expr: '6 * sin(theta)', unit: 'deg', bays: 6 },
+  { label: 'Bell Wave', expr: '3.5 * (1 - cos(2 * theta))', unit: 'deg', bays: 6 },
+  { label: '√sin Bow', expr: '6.5 * sqrt(sin(theta))', unit: 'deg', bays: 6 },
+  { label: 'Under Arch', expr: '-5 * sin(theta)', unit: 'deg', bays: 6 },
+  { label: 'Fourier π', expr: '8 * sin(pi * t) + 2.5 * sin(3 * pi * t)', unit: 'rad', bays: 8 },
+];
 
 function resolveTemplateFormula(template: string, values: Record<string, string>): string {
   return template.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key: string) => values[key] ?? '');
@@ -27,6 +35,7 @@ export function EquationBuilderBox() {
   const selectedBeamId = useBridgeStore((s) => s.selectedBeamId);
   const selectedJointId = useBridgeStore((s) => s.selectedJointId);
   const activeLevelId = useBridgeStore((s) => s.activeLevelId);
+  const isFreestyle = useBridgeStore((s) => s.isFreestyle);
 
   const setEquationBoxOpen = useBridgeStore((s) => s.setEquationBoxOpen);
   const setEquationText = useBridgeStore((s) => s.setEquationText);
@@ -40,7 +49,7 @@ export function EquationBuilderBox() {
 
   const activeLevel =
     GAME_LEVELS.find((l) => l.id === activeLevelId) ?? GAME_LEVELS[1];
-  const puzzle = activeLevel.puzzle ?? null;
+  const puzzle = isFreestyle ? null : (activeLevel.puzzle ?? null);
 
   const [mode, setMode] = useState<'puzzle' | 'type'>(puzzle ? 'puzzle' : 'type');
   const [slotValues, setSlotValues] = useState<Record<string, string>>({});
@@ -112,6 +121,9 @@ export function EquationBuilderBox() {
       soundEngine.playDrop();
       const expr = resolveTemplateFormula(puzzle.formulaTemplate, nextValues);
       setEquationText(expr);
+      setEquationUnit(activeLevel.exactEquationUnit);
+      setEquationBays(activeLevel.exactEquationBays);
+      setActiveMaterial(activeLevel.exactEquationMaterial);
       const err = useBridgeStore.getState().buildFromEquation(spec);
       setSubmitError(err);
       if (!err) {
@@ -505,14 +517,14 @@ export function EquationBuilderBox() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 text-[10px] text-stone-400">
               <span>Bays:</span>
-              {[4, 6, 8].map((b) => (
+              {(isFreestyle ? [4, 6, 8, 10] : [4, 6, 8]).map((b) => (
                 <button
                   key={b}
                   type="button"
                   onClick={() => setEquationBays(b)}
                   className={`rounded px-1.5 py-0.5 font-mono font-bold transition ${
                     equationBays === b
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-gradient-to-r from-[#38BDF8] to-[#6366F1] text-white'
                       : 'bg-white/5 text-stone-400 hover:text-white'
                   }`}
                 >
@@ -530,10 +542,40 @@ export function EquationBuilderBox() {
               <span>Build Bridge</span>
             </button>
           </div>
+
+          {isFreestyle && (
+            <div className="space-y-1 border-t border-white/10 pt-2">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-sky-300">
+                Quick Ideas
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {FREESTYLE_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => {
+                      setEquationText(p.expr);
+                      setEquationUnit(p.unit);
+                      setEquationBays(p.bays);
+                      setSubmitError(null);
+                      setTimeout(() => {
+                        const err = useBridgeStore.getState().buildFromEquation(spec);
+                        setSubmitError(err);
+                      }, 0);
+                    }}
+                    className="rounded-lg border border-sky-400/25 bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-100 transition hover:bg-sky-500/30"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </form>
       )}
 
-      {/* Hidden Exact Equation Spoiler Bar at Bottom with Eye Button */}
+      {/* Hidden Exact Equation Spoiler Bar at Bottom with Eye Button (hidden in Freestyle) */}
+      {!isFreestyle && (
       <div className="mt-2.5 border-t border-white/10 pt-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold text-stone-400">
@@ -588,6 +630,7 @@ export function EquationBuilderBox() {
           )}
         </div>
       </div>
+      )}
         </motion.aside>
       )}
     </AnimatePresence>

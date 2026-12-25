@@ -43,6 +43,8 @@ interface BridgeState {
   hoverPoint: HoverSnapPoint | null;
   activeBlueprint: BlueprintId;
   activeLevelId: string;
+  isFreestyle: boolean;
+  builtFromEquation: boolean;
   budgetLimit: number;
   equationBoxOpen: boolean;
   equationText: string;
@@ -74,6 +76,8 @@ interface BridgeState {
   loadBlueprint: (id: BlueprintId, spec: TerrainSpec) => void;
   buildFromEquation: (spec: TerrainSpec) => string | null;
   startLevel: (level: GameLevel, spec: TerrainSpec) => void;
+  startFreestyle: (spec: TerrainSpec) => void;
+  rebuildFreestyleIfEquation: (spec: TerrainSpec) => void;
   syncAnchors: (spec: TerrainSpec) => void;
   addOrGetJoint: (x: number, y: number) => string;
   addBeamBetween: (startId: string, endId: string) => string | null;
@@ -173,6 +177,8 @@ export const useBridgeStore = create<BridgeState>((set, get) => ({
   hoverPoint: null,
   activeBlueprint: DEFAULT_LEVEL.starterBlueprint,
   activeLevelId: DEFAULT_LEVEL.id,
+  isFreestyle: false,
+  builtFromEquation: false,
   budgetLimit: DEFAULT_LEVEL.budgetINR,
   equationBoxOpen: true,
   equationText: '',
@@ -240,6 +246,7 @@ export const useBridgeStore = create<BridgeState>((set, get) => ({
       history: [...state.history.slice(-24), { joints: state.joints, beams: state.beams }],
       joints: res.joints,
       beams: res.beams,
+      builtFromEquation: true,
       selectedBeamId: null,
       selectedJointId: null,
       beamOriginJointId: null,
@@ -257,6 +264,7 @@ export const useBridgeStore = create<BridgeState>((set, get) => ({
       joints: built.joints,
       beams: built.beams,
       activeBlueprint: id,
+      builtFromEquation: false,
       selectedBeamId: firstDiag ? firstDiag.id : null,
       selectedJointId: null,
       beamOriginJointId: null,
@@ -271,6 +279,8 @@ export const useBridgeStore = create<BridgeState>((set, get) => ({
       beams: built.beams,
       activeBlueprint: level.starterBlueprint,
       activeLevelId: level.id,
+      isFreestyle: false,
+      builtFromEquation: false,
       budgetLimit: level.budgetINR,
       activeMaterial: level.exactEquationMaterial,
       activeTool: level.id === 'level-2' ? 'move' : 'beam',
@@ -284,6 +294,59 @@ export const useBridgeStore = create<BridgeState>((set, get) => ({
       equationUnit: level.exactEquationUnit,
       equationBays: level.exactEquationBays,
     });
+  },
+
+  startFreestyle: (spec) => {
+    const starterExpr = '6 * sin(theta)';
+    const built = generateBridgeFromEquation(starterExpr, spec, 'deg', 6, 'steel');
+    const fallback = buildBlueprintForSpec('empty', spec);
+    set({
+      history: [],
+      joints: built.error ? fallback.joints : built.joints,
+      beams: built.error ? fallback.beams : built.beams,
+      activeBlueprint: 'empty',
+      activeLevelId: 'freestyle',
+      isFreestyle: true,
+      builtFromEquation: !built.error,
+      budgetLimit: 999999,
+      activeMaterial: 'steel',
+      activeTool: 'beam',
+      selectedBeamId: null,
+      selectedJointId: null,
+      beamOriginJointId: null,
+      draggingJointId: null,
+      hasMovedJointInSession: false,
+      equationBoxOpen: true,
+      equationText: starterExpr,
+      equationUnit: 'deg',
+      equationBays: 6,
+    });
+  },
+
+  rebuildFreestyleIfEquation: (spec) => {
+    const state = get();
+    if (!state.isFreestyle || !state.builtFromEquation || !state.equationText.trim()) {
+      state.syncAnchors(spec);
+      return;
+    }
+    const res = generateBridgeFromEquation(
+      state.equationText,
+      spec,
+      state.equationUnit,
+      state.equationBays,
+      state.activeMaterial
+    );
+    if (!res.error) {
+      set({
+        joints: res.joints,
+        beams: res.beams,
+        selectedBeamId: null,
+        selectedJointId: null,
+        beamOriginJointId: null,
+      });
+    } else {
+      state.syncAnchors(spec);
+    }
   },
 
   syncAnchors: (spec) => {
